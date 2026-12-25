@@ -4,8 +4,9 @@ The kind `volume`: a named volume with its own lifecycle, which pods and virtual
 
 ## What it provides
 
-- `kind:volume` — one node for one volume. A `pod` or `vm` mounts it by its name in `mount:`, and it stays when that
-  deployment is removed.
+- `kind:volume` — one node for one volume. A deployment, which is a `pod` or a `vm`, mounts it by its name in `mount:`.
+  A volume at the top of `charly.yml` stays when the deployments that mount it are removed. A volume that is written
+  inside a deployment is removed with that deployment.
 
 Only the `description` is required:
 
@@ -16,7 +17,7 @@ Only the `description` is required:
 | `from` | a source, a box or another volume, whose content is copied into the volume when it is new | the volume starts empty |
 | `pull` | a list of what to add: a download (`url`), a `source`, or a `command` that a tool of the box runs; a file that is there stays as it is | nothing is added |
 | `external` | `true` for a volume that charly mounts, but never creates, fills or removes | `false` |
-| `lease` | `exclusive`: only one deployment may write the volume, whatever the boxes say | the boxes decide |
+| `lease` | `exclusive`: only one deployment may write the volume, whatever the mount points of the boxes say; `shared` changes nothing | the boxes decide |
 | `config` | options for that `type` | none |
 
 **One volume has one writer.** A mount writes, unless it or the mount point of the box says `writable: false`. A second
@@ -72,7 +73,7 @@ systemd: {init: {description: Runs services on a booted system., format: systemd
 ```
 
 Run `charly box validate` in the directory of that `charly.yml`. It ends with exit code 0, or names the file, the line
-and the mistake. Without the `writable: false` above, that is: two pods write the volume `shop-data`.
+and the mistake. Without the `writable: false` above, the mistake is that two pods write the volume `shop-data`.
 
 Full reference: https://opencharly.ai/reference/plugin/github-com-opencharly-plugin-volume/plugin-volume/
 
