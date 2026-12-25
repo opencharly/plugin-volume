@@ -165,6 +165,11 @@ func TestAnotherNodesFieldIsHeldToItsDefinition(t *testing.T) {
 		p.Body["mount"] = mount
 		return p
 	}
+	from := func(mount map[string]any, value any) spec.KindNode {
+		p := runs("pod", "app", mount)
+		p.Body["from"] = value
+		return p
+	}
 	for name, c := range map[string]struct {
 		at   string
 		node nodes
@@ -178,6 +183,9 @@ func TestAnotherNodesFieldIsHeldToItsDefinition(t *testing.T) {
 		"points":          {"app", nodes{"app": {Kind: "candy", Body: spec.Opaque{"mount": 7}}, "web": runs("pod", "app", on("shop"))}},
 		"point, lease":    {"app", nodes{"app": box(spec.Opaque{"lease": "many"}), "web": runs("pod", "app", on("shop"))}},
 		"point, writable": {"app", nodes{"app": box(spec.Opaque{"writable": 1}), "web": runs("pod", "app", on("shop"))}},
+		"from":            {"web", nodes{"web": from(on("shop"), 7)}},
+		"bad from":        {"web", nodes{"web": from(on("shop"), "Not A Ref")}},
+		"from, instance":  {"app", nodes{"app": from(nil, 7), "web": runs("pod", "app", on("shop"))}},
 		"host":            {"disk", nodes{"disk": {Kind: "volume", Body: spec.Opaque{"host": "srv"}}}},
 	} {
 		got, failed := validate(t, plugin, "shop", spec.Opaque{"description": "d", "host": "/srv/shop"}, c.node, nil)

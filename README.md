@@ -32,7 +32,7 @@ Two more errors: two volumes with the same `host`, and `lease: shared` on a volu
 
 ## Use it
 
-Both kinds are built into charly, so there is nothing to install. This `charly.yml` is complete:
+This `charly.yml` is complete. Every kind it uses is built into charly, so there is nothing to install:
 
 ```yaml
 repo: example/demo                  # the GitHub owner and name of your repository

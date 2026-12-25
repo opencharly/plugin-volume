@@ -100,9 +100,9 @@ func mounts(node spec.ValidateInput, at string) ([]mount, error) {
 // is the deployment's own, and it writes there (D-VOL-2).
 func declared(node spec.ValidateInput, at, name string) (mount, error) {
 	m := mount{name: name, writes: true}
-	box := boxOf(node, at)
-	if box == "" {
-		return m, nil
+	box, err := boxOf(node, at)
+	if err != nil {
+		return m, err
 	}
 	found := false
 	for _, candy := range append(slices.Clone(node.Stack[box]), spec.Ref(box)) {
@@ -136,19 +136,22 @@ func declared(node spec.ValidateInput, at, name string) (mount, error) {
 
 // boxOf is the box a deployment runs: its `from:`, or that of the deployment it is an instance of (D-DEP-9).
 // It is empty where the deployment starts from a source, which declares no mount point.
-func boxOf(node spec.ValidateInput, at string) string {
+func boxOf(node spec.ValidateInput, at string) (string, error) {
 	for range node.Node { // a reference is no cycle, and this ends if one is
 		n := node.Node[at]
 		if n.Kind == "candy" {
-			return at
+			return at, nil
 		}
-		from, _ := n.Body["from"].(string)
-		if from == "" || n.Kind != "pod" && n.Kind != "vm" {
-			return ""
+		if n.Kind != "pod" && n.Kind != "vm" {
+			return "", nil
+		}
+		from, err := text(n.Body, "from", "#Ref")
+		if err != nil {
+			return "", fmt.Errorf("the %s %s: %w", n.Kind, at, err)
 		}
 		at = string(n.Reference[from])
 	}
-	return ""
+	return "", nil
 }
 
 // samePlace names each other volume at the host path of this one. Of two volumes the later name reports it, so
