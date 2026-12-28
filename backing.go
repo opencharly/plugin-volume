@@ -46,7 +46,9 @@ func (directory) remove(ctx context.Context, at site, v volume) error {
 	if err != nil {
 		return err
 	}
-	_, _, err = at.run(ctx, nil, fail+`rm -rf -- "$1" || fail`, dir)
+	// A path that is no directory never held the volume: a realize that failed there, as at a file, leaves it as it is.
+	_, _, err = at.run(ctx, nil, fail+`[ -d "$1" ] || exit 0
+rm -rf -- "$1" || fail`, dir)
 	return err
 }
 

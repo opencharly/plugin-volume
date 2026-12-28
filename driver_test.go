@@ -243,9 +243,16 @@ func TestTheDriverAnswersAsAPlugin(t *testing.T) {
 func TestAFailingBackingCommandIsAnError(t *testing.T) {
 	ctx, _, root := begin(t)
 	at := filepath.Join(root, "taken")
+	body := spec.Opaque{"type": "bind", "host": at}
 	must(t, os.WriteFile(at, []byte("x"), 0o600))
-	_, err := realize(ctx, spec.RealizeInput{Identity: "blocked", Body: spec.Opaque{"type": "bind", "host": at}}, nil)
+	_, err := realize(ctx, spec.RealizeInput{Identity: "blocked", Body: body}, nil)
 	refusal(t, err, "internal", "a command ended with status 64")
+	// The path is a file, and no directory was ever placed there: absent leaves it as it is.
+	is(t, ctx, "blocked", body, "absent")
+	must(t, to(ctx, "blocked", body, "absent"))
+	if b, err := os.ReadFile(at); err != nil || string(b) != "x" {
+		t.Errorf("the file at %s is %q, %v", at, b, err)
+	}
 }
 
 // TestAnExternalEncryptedVolumeIsNotMade: an external volume that is not there is refused, never made.
@@ -287,6 +294,19 @@ func TestADirectoryIsMadeKeptAndRemoved(t *testing.T) {
 		t.Errorf("a directory that charly never made is gone: %v", err)
 	}
 	is(t, ctx, "web.data", body, "absent")
+}
+
+// TestABindVolumeDeletedOutOfBandIsAbsent: the directory is gone while the place is still recorded.
+func TestABindVolumeDeletedOutOfBandIsAbsent(t *testing.T) {
+	ctx, _, root := begin(t)
+	body := spec.Opaque{"type": "bind"}
+	dir := filepath.Join(root, "data dir/volume/zz--gone")
+	if p := placed(t, ctx, "zz.gone", body, nil); string(p.Directory) != dir {
+		t.Fatalf("the place is %q, want %q", p.Directory, dir)
+	}
+	is(t, ctx, "zz.gone", body, "running")
+	must(t, os.RemoveAll(dir))
+	is(t, ctx, "zz.gone", body, "absent")
 }
 
 func TestAnExternalVolumeIsNeverMadeOrRemoved(t *testing.T) {
@@ -373,6 +393,24 @@ func TestAnEncryptedVolume(t *testing.T) {
 	}
 }
 
+// TestAnEncryptedVolumeDeletedOutOfBandIsAbsent: the cipher directory is gone while the place is still recorded.
+func TestAnEncryptedVolumeDeletedOutOfBandIsAbsent(t *testing.T) {
+	for _, tool := range []string{"gocryptfs", "fusermount3"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skipf("%s is not on this machine", tool)
+		}
+	}
+	ctx, _, root := begin(t)
+	body := spec.Opaque{"type": "encrypted"}
+	mount, cipher := filepath.Join(root, "run dir/volume/zz--sealed"), filepath.Join(root, "data dir/volume/zz--sealed")
+	t.Cleanup(func() { _ = exec.Command("fusermount3", "-uz", mount).Run() })
+	placed(t, ctx, "zz.sealed", body, nil)
+	is(t, ctx, "zz.sealed", body, "running")
+	must(t, to(ctx, "zz.sealed", body, "stopped"))
+	must(t, os.RemoveAll(cipher))
+	is(t, ctx, "zz.sealed", body, "absent")
+}
+
 // TestAnEncryptedVolumeInsideADeployment: its key goes to the venue as input, so no argument has it.
 func TestAnEncryptedVolumeInsideADeployment(t *testing.T) {
 	for _, tool := range []string{"gocryptfs", "fusermount3"} {
@@ -442,6 +480,23 @@ func TestAVolumeOfTheEngine(t *testing.T) {
 	must(t, to(ctx, id, body, "absent"))
 	if exec.Command("podman", "volume", "exists", "charly-zz-trial--data").Run() == nil {
 		t.Error("the volume is left")
+	}
+}
+
+// TestAnEngineVolumeIsRemovedAtAbsent: the engine still holds the volume when core asks for absent.
+func TestAnEngineVolumeIsRemovedAtAbsent(t *testing.T) {
+	podman(t)
+	ctx, _, _ := begin(t)
+	body := spec.Opaque{"type": "volume"}
+	const id, name = "zz-sweep.data", "charly-zz-sweep--data"
+	t.Cleanup(func() { _ = exec.Command("podman", "volume", "rm", "-f", name).Run() })
+	if p := placed(t, ctx, id, body, nil); p.EngineVolume != name || p.Directory != "" {
+		t.Fatalf("the place is %+v", p)
+	}
+	is(t, ctx, id, body, "running")
+	must(t, to(ctx, id, body, "absent"))
+	if exec.Command("podman", "volume", "exists", name).Run() == nil {
+		t.Error("the engine volume is left")
 	}
 }
 
