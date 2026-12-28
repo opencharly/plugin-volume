@@ -10,7 +10,6 @@ import (
 	"github.com/opencharly/sdk/deploykit"
 	"github.com/opencharly/spec/callerror"
 	"github.com/opencharly/spec/spec"
-	"github.com/opencharly/spec/storeroot"
 )
 
 // rows is the list of what fills a volume, empty where it is absent.
@@ -37,13 +36,22 @@ func (v volume) fillable(inside bool) error {
 	case v.external:
 		return nil
 	case v.from:
-		return errors.New("`from` is not served yet")
+		return errors.New("`from` is not served")
 	case len(v.pull) == 0:
 		return nil
 	case v.backing == "volume":
-		return errors.New("`pull` fills no volume of the engine yet")
+		return errors.New("`pull` does not fill a volume of the engine")
 	case inside:
-		return errors.New("`pull` fills no volume inside a deployment yet")
+		return errors.New("`pull` does not fill a volume inside a deployment")
+	}
+	for _, row := range v.pull {
+		_, arm, err := deploykit.DecodePull(row)
+		if err != nil {
+			return err
+		}
+		if arm != deploykit.PullURL {
+			return fmt.Errorf("a `%s` row of `pull` is not served", arm)
+		}
 	}
 	return nil
 }
@@ -54,21 +62,25 @@ func fill(ctx context.Context, v volume, dir spec.Directory) error {
 	if v.external || len(v.pull) == 0 {
 		return nil
 	}
-	state, err := storeroot.Dir(storeroot.RootState)
+	env := deploykit.PullEnv{
+		VolumeRoot: string(dir),
+		ResolveSecret: func(name string) (string, error) {
+			return secret(ctx, spec.Name(name))
+		},
+	}
+	// A plugin has no environment, so core says where the roots are (D-PROTO-24).
+	core, err := sdk.ExecutorForInvoke(ctx, "")
 	if err != nil {
 		return err
 	}
-	run, err := deploykit.RunVolumePull(ctx, deploykit.VolumePullRequest{
-		VolumeName: v.foreign(),
-		Entries:    v.pull,
-		Env: deploykit.PullEnv{
-			VolumeRoot: string(dir),
-			LockRoot:   state,
-			ResolveSecret: func(name string) (string, error) {
-				return secret(ctx, spec.Name(name))
-			},
-		},
-	})
+	for root, place := range map[string]*string{
+		"$CHARLY_STATE_HOME": &env.LockRoot, "$CHARLY_CACHE_HOME": &env.CacheRoot, "$CHARLY_RUNTIME_DIR": &env.RuntimeRoot,
+	} {
+		if *place, err = (here{core}).dir(ctx, root); err != nil {
+			return err
+		}
+	}
+	run, err := deploykit.RunVolumePull(ctx, deploykit.VolumePullRequest{VolumeName: v.foreign(), Entries: v.pull, Env: env})
 	if err == nil {
 		err = run.Wait(ctx)
 	}

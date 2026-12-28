@@ -70,6 +70,8 @@ func TestAVolumeThatIsNotFilledIsRefused(t *testing.T) {
 		"`from`":              {Identity: "web.data", Body: spec.Opaque{"from": "box"}},
 		"engine":              {Identity: "web.data", Body: spec.Opaque{"type": "volume", "pull": pull}},
 		"inside a deployment": {Identity: "web.app.data", Body: spec.Opaque{"pull": pull}, Parent: spec.VenueOutput{"a": "b"}},
+		"`source`":            {Identity: "web.data", Body: spec.Opaque{"pull": []any{map[string]any{"source": "/tmp"}}}},
+		"`command`":           {Identity: "web.data", Body: spec.Opaque{"pull": []any{map[string]any{"command": "true", "guard": map[string]any{"unless": "false"}}}}},
 		"no list":             {Identity: "web.data", Body: spec.Opaque{"pull": "f"}},
 		"no map":              {Identity: "web.data", Body: spec.Opaque{"pull": []any{"f"}}},
 	} {
@@ -90,22 +92,6 @@ func TestAnExternalVolumeIsNeverFilled(t *testing.T) {
 	}
 }
 
-// TestARealizeAddsASource: the files of a directory are added, and a file that is there stays.
-func TestARealizeAddsASource(t *testing.T) {
-	ctx := filled(t)
-	from := t.TempDir()
-	must(t, os.WriteFile(filepath.Join(from, "a"), []byte("source"), 0o600))
-	must(t, os.WriteFile(filepath.Join(from, "b"), []byte("source"), 0o600))
-	there := t.TempDir()
-	must(t, os.WriteFile(filepath.Join(there, "b"), []byte("own"), 0o600))
-	placed(t, ctx, "web.data", spec.Opaque{"host": there, "pull": []any{map[string]any{"source": from}}}, nil)
-	for name, want := range map[string]string{"a": "source", "b": "own"} {
-		if got, err := os.ReadFile(filepath.Join(there, name)); string(got) != want {
-			t.Errorf("%s is %q, %v, want %q", name, got, err, want)
-		}
-	}
-}
-
 // TestAnEncryptedVolumeIsFilled: the files go into the mount, and are not readable where they are kept.
 func TestAnEncryptedVolumeIsFilled(t *testing.T) {
 	for _, tool := range []string{"gocryptfs", "fusermount3"} {
@@ -115,11 +101,12 @@ func TestAnEncryptedVolumeIsFilled(t *testing.T) {
 	}
 	ctx, _, root := begin(t)
 	t.Setenv("CHARLY_STATE_HOME", filepath.Join(root, "state"))
+	t.Setenv("CHARLY_CACHE_HOME", filepath.Join(root, "cache"))
 	mount := filepath.Join(root, "run dir/volume/shop--db")
 	t.Cleanup(func() { _ = exec.Command("fusermount3", "-uz", mount).Run() })
 	from := filepath.Join(t.TempDir(), "seed")
 	must(t, os.WriteFile(from, []byte("top secret text"), 0o600))
-	body := spec.Opaque{"type": "encrypted", "pull": []any{map[string]any{"source": from}}}
+	body := spec.Opaque{"type": "encrypted", "pull": []any{map[string]any{"url": "file://" + from}}}
 	dir := string(placed(t, ctx, "shop.db", body, nil).Directory)
 	if got, err := os.ReadFile(filepath.Join(dir, "seed")); string(got) != "top secret text" {
 		t.Fatalf("the mount holds %q, %v", got, err)
