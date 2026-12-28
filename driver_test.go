@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 
 	"github.com/opencharly/sdk"
@@ -239,6 +240,28 @@ func TestTheDriverAnswersAsAPlugin(t *testing.T) {
 	}
 }
 
+// TestAFailingBackingCommandIsAnError drives a backing command to fail: the directory it makes is a file.
+func TestAFailingBackingCommandIsAnError(t *testing.T) {
+	ctx, _, root := begin(t)
+	at := filepath.Join(root, "taken")
+	must(t, os.WriteFile(at, []byte("x"), 0o600))
+	_, err := realize(ctx, spec.RealizeInput{Identity: "blocked", Body: spec.Opaque{"type": "bind", "host": at}}, nil)
+	refusal(t, err, "internal", "a command ended with status 64")
+}
+
+// TestAnExternalEncryptedVolumeIsNotMade: an external volume that is not there is refused, never made.
+func TestAnExternalEncryptedVolumeIsNotMade(t *testing.T) {
+	for _, tool := range []string{"gocryptfs", "fusermount3"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skipf("%s is not on this machine", tool)
+		}
+	}
+	ctx, _, _ := begin(t)
+	body := spec.Opaque{"type": "encrypted", "external": true}
+	_, err := realize(ctx, spec.RealizeInput{Identity: "guarded.db", Body: body}, nil)
+	refusal(t, err, "guarded.db", "has no encrypted files at")
+}
+
 func TestADirectoryIsMadeKeptAndRemoved(t *testing.T) {
 	ctx, _, root := begin(t)
 	body := spec.Opaque{}
@@ -301,6 +324,21 @@ func TestAnEncryptedVolume(t *testing.T) {
 		t.Errorf("the text is readable in %s", out)
 	}
 	is(t, ctx, "shop.db", body, "running")
+	// A realize while it is mounted keeps the mount: the file stays and the mount is not made again.
+	first, err := os.Stat(dir)
+	must(t, err)
+	if again := placed(t, ctx, "shop.db", body, nil); string(again.Directory) != dir {
+		t.Errorf("realize again answers %q, want %q", again.Directory, dir)
+	}
+	second, err := os.Stat(dir)
+	must(t, err)
+	if first.Sys().(*syscall.Stat_t).Ino != second.Sys().(*syscall.Stat_t).Ino {
+		t.Errorf("the mount was made again: inode %d, then %d", first.Sys().(*syscall.Stat_t).Ino, second.Sys().(*syscall.Stat_t).Ino)
+	}
+	if b, _ := os.ReadFile(file); string(b) != "top secret text" {
+		t.Errorf("after a realize again the file holds %q", b)
+	}
+	is(t, ctx, "shop.db", body, "running")
 	must(t, to(ctx, "shop.db", body, "stopped"))
 	is(t, ctx, "shop.db", body, "stopped")
 	if _, err := os.Stat(dir); !os.IsNotExist(err) {
@@ -326,7 +364,7 @@ func TestAnEncryptedVolume(t *testing.T) {
 			c.entry[k] = v
 		}
 	}
-	_, err := realize(ctx, spec.RealizeInput{Identity: "shop.db", Body: body}, nil)
+	_, err = realize(ctx, spec.RealizeInput{Identity: "shop.db", Body: body}, nil)
 	refusal(t, err, "shop.db", "the secret volume-shop-db-", "is gone")
 	c.entry = kept
 	must(t, to(ctx, "shop.db", body, "running"))
@@ -399,6 +437,11 @@ func TestAVolumeOfTheEngine(t *testing.T) {
 		}
 	}
 	is(t, ctx, id, body, "running")
+	// Gone from the engine, the volume reports absent.
+	if out, err := exec.Command("podman", "volume", "rm", "-f", "charly-zz-trial--data").CombinedOutput(); err != nil {
+		t.Fatalf("podman volume rm: %v: %s", err, out)
+	}
+	is(t, ctx, id, body, "absent")
 	must(t, to(ctx, id, body, "absent"))
 	if exec.Command("podman", "volume", "exists", "charly-zz-trial--data").Run() == nil {
 		t.Error("the volume is left")
