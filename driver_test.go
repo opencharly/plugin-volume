@@ -11,7 +11,6 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
-	"syscall"
 	"testing"
 
 	"github.com/opencharly/sdk"
@@ -324,17 +323,15 @@ func TestAnEncryptedVolume(t *testing.T) {
 		t.Errorf("the text is readable in %s", out)
 	}
 	is(t, ctx, "shop.db", body, "running")
-	// A realize while it is mounted keeps the mount: the file stays and the mount is not made again.
-	first, err := os.Stat(dir)
+	// A realize while it is mounted keeps the mount. The file is held open across it: a realize that unmounted
+	// and mounted again would fail, for an unmount does not succeed while a file of the mount is open, and so
+	// would the realize.
+	held, err := os.Open(file)
 	must(t, err)
 	if again := placed(t, ctx, "shop.db", body, nil); string(again.Directory) != dir {
 		t.Errorf("realize again answers %q, want %q", again.Directory, dir)
 	}
-	second, err := os.Stat(dir)
-	must(t, err)
-	if first.Sys().(*syscall.Stat_t).Ino != second.Sys().(*syscall.Stat_t).Ino {
-		t.Errorf("the mount was made again: inode %d, then %d", first.Sys().(*syscall.Stat_t).Ino, second.Sys().(*syscall.Stat_t).Ino)
-	}
+	must(t, held.Close())
 	if b, _ := os.ReadFile(file); string(b) != "top secret text" {
 		t.Errorf("after a realize again the file holds %q", b)
 	}
