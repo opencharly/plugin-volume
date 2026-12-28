@@ -155,6 +155,12 @@ func resolve(p string) (string, error) {
 	case "$CHARLY_DATA_HOME":
 		dir, err := storeroot.DataDir()
 		return filepath.Join(dir, rest), err
+	case "$CHARLY_STATE_HOME":
+		dir, err := storeroot.Dir(storeroot.RootState)
+		return filepath.Join(dir, rest), err
+	case "$CHARLY_CACHE_HOME":
+		dir, err := storeroot.CacheDir()
+		return filepath.Join(dir, rest), err
 	case "$CHARLY_RUNTIME_DIR":
 		return filepath.Join(os.Getenv("CHARLY_RUNTIME_DIR"), rest), nil
 	case "$XDG_RUNTIME_DIR":
