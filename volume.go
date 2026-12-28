@@ -76,7 +76,7 @@ func mounts(node spec.ValidateInput, at string) ([]mount, error) {
 		if err != nil {
 			return nil, err
 		}
-		volume, err := text(entry, "name", "#Name")
+		volume, err := text(entry, "name", "#Ref")
 		if err != nil {
 			return nil, err
 		}
