@@ -119,6 +119,12 @@ func TestWhoMayWriteAVolume(t *testing.T) {
 			}
 		})
 	}
+	// A volume written in a deployment: its name in `name:` has the name of the deployment before it.
+	inner, failed := validate(t, plugin, "a.files", spec.Opaque{"description": "d"}, nodes{"app": box(spec.Opaque{}),
+		"a": runs("pod", "app", on("a.files")), "b": runs("pod", "app", on("a.files")), "c": runs("pod", "app", on("c.files"))}, nil)
+	if failed != "" || len(inner) != 1 || !strings.Contains(inner[0], "the pod a and the pod b write the volume a.files") {
+		t.Errorf("a volume written in a pod: %q, error %q", inner, failed)
+	}
 	// Both nodes in an imported project: `name:` is a node of that project.
 	got, failed := validate(t, plugin, "lib.shop", spec.Opaque{"description": "d"}, nodes{"app": box(spec.Opaque{}),
 		"lib.a": in("a", runs("pod", "app", on("shop"))), "lib.web.b": in("web.b", runs("pod", "app", on("shop"))), "c": runs("pod", "app", on("shop"))}, nil)
