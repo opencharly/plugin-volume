@@ -28,12 +28,15 @@ type volume struct {
 	backing  string
 	host     string // the host path it names, or the default one of its backing
 	external bool
-	from     bool // it names a `from` that fills it
+	from     string // the node it starts as the content of, empty where it starts empty
 	pull     []spec.Pull
 }
 
 // foreign is the name of the node outside charly (D-NEST-4).
 func (v volume) foreign() string { return strings.ReplaceAll(string(v.id), ".", "--") }
+
+// mount is the mount that an implicit volume is made for, whose name it has (D-VOL-2).
+func (v volume) mount() string { return string(v.id[strings.LastIndex(string(v.id), ".")+1:]) }
 
 func read(id spec.Ref, body spec.Opaque) (volume, error) {
 	v := volume{id: id}
@@ -47,7 +50,9 @@ func read(id spec.Ref, body spec.Opaque) (volume, error) {
 	if v.external, err = truth(body, "external", false); err != nil {
 		return v, refused(id, err)
 	}
-	v.from = body["from"] != nil
+	if v.from, err = text(body, "from", "#Ref"); err != nil {
+		return v, refused(id, err)
+	}
 	if v.pull, err = rows(body); err != nil {
 		return v, refused(id, err)
 	}
@@ -72,7 +77,7 @@ func realize(ctx context.Context, in spec.RealizeInput, _ sdk.Arm) (spec.Realize
 	if err != nil {
 		return out, err
 	}
-	if err := v.fillable(in.Parent != nil); err != nil {
+	if err := v.fillable(in); err != nil {
 		return out, refused(v.id, err)
 	}
 	record := kept{Type: v.backing, Host: v.host}
@@ -83,6 +88,17 @@ func realize(ctx context.Context, in spec.RealizeInput, _ sdk.Arm) (spec.Realize
 	if err != nil {
 		return out, err
 	}
+	before, err := recall(ctx, v.id)
+	if err != nil {
+		return out, err
+	}
+	if before.Started && before.Type == record.Type && before.Host == record.Host && before.Within == record.Within {
+		state, err := backings[v.backing].state(ctx, at, v)
+		if err != nil {
+			return out, err
+		}
+		record.Started = state != "absent"
+	}
 	// The record comes first: what a realize that fails halfway leaves behind can then still be removed.
 	if err := keep(ctx, v.id, record); err != nil {
 		return out, err
@@ -90,6 +106,15 @@ func realize(ctx context.Context, in spec.RealizeInput, _ sdk.Arm) (spec.Realize
 	place, err := backings[v.backing].open(ctx, at, v, !v.external)
 	if err != nil {
 		return out, err
+	}
+	if v.from != "" && !v.external && !record.Started {
+		if err := v.start(ctx, in, string(place.Directory)); err != nil {
+			return out, refused(v.id, err)
+		}
+		record.Started = true
+		if err := keep(ctx, v.id, record); err != nil {
+			return out, err
+		}
 	}
 	if err := fill(ctx, v, place.Directory); err != nil {
 		return out, err

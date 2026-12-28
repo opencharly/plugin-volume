@@ -31,6 +31,8 @@ type kept struct {
 	Type   string   `json:"type,omitempty"`
 	Host   string   `json:"host,omitempty"`
 	Within spec.Ref `json:"within,omitempty"`
+	// Started says that the volume has the content of its `from`, which it gets once.
+	Started bool `json:"started,omitempty"`
 }
 
 func (k kept) site(ctx context.Context) (site, error) {

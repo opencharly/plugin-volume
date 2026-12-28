@@ -31,18 +31,20 @@ func rows(body spec.Opaque) ([]spec.Pull, error) {
 
 // fillable refuses a volume whose filling this driver does not serve, before anything is made: a volume that
 // stayed empty without a word would look filled. An external volume is never filled (D-VOL-5).
-func (v volume) fillable(inside bool) error {
+func (v volume) fillable(in spec.RealizeInput) error {
 	switch {
 	case v.external:
 		return nil
-	case v.from:
-		return errors.New("`from` is not served")
-	case len(v.pull) == 0:
+	case v.from == "" && len(v.pull) == 0:
 		return nil
 	case v.backing == "volume":
-		return errors.New("`pull` does not fill a volume of the engine")
-	case inside:
-		return errors.New("`pull` does not fill a volume inside a deployment")
+		return errors.New("a volume of the engine is not filled yet")
+	case in.Parent != nil:
+		return errors.New("a volume inside a deployment is not filled yet")
+	case v.from != "" && in.Reference[v.from].Kind == "volume":
+		return fmt.Errorf("it is a clone of %s, and no volume is cloned yet", v.from)
+	case v.from != "" && in.Artifact.Digest == "":
+		return fmt.Errorf("core gave no image of %s", v.from)
 	}
 	for _, row := range v.pull {
 		_, arm, err := deploykit.DecodePull(row)

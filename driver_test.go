@@ -50,6 +50,9 @@ func (c *core) Get(_ context.Context, in *pb.GetInput) (*pb.GetOutput, error) {
 	if key.State != nil {
 		name, store = string(key.State.Identity+"/")+string(key.State.Name), "state"
 	}
+	if key.Artifact != "" {
+		name, store = string(key.Artifact), "artifact"
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	value, ok := c.entry[store+" "+name]
