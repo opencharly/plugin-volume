@@ -411,6 +411,28 @@ func TestAnEncryptedVolumeDeletedOutOfBandIsAbsent(t *testing.T) {
 	is(t, ctx, "zz.sealed", body, "absent")
 }
 
+// TestAnEncryptedVolumeWhoseMountDirectoryIsGoneIsRemoved: the runtime directory is ephemeral (D-STORE-1), so
+// the mount directory can be gone while the record stays; absent removes the cipher directory and succeeds.
+func TestAnEncryptedVolumeWhoseMountDirectoryIsGoneIsRemoved(t *testing.T) {
+	for _, tool := range []string{"gocryptfs", "fusermount3"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skipf("%s is not on this machine", tool)
+		}
+	}
+	ctx, _, root := begin(t)
+	body := spec.Opaque{"type": "encrypted"}
+	mount, cipher := filepath.Join(root, "run dir/volume/zz--cleared"), filepath.Join(root, "data dir/volume/zz--cleared")
+	t.Cleanup(func() { _ = exec.Command("fusermount3", "-uz", mount).Run() })
+	placed(t, ctx, "zz.cleared", body, nil)
+	must(t, to(ctx, "zz.cleared", body, "stopped"))
+	must(t, os.RemoveAll(mount))
+	must(t, to(ctx, "zz.cleared", body, "absent"))
+	if _, err := os.Stat(cipher); !os.IsNotExist(err) {
+		t.Errorf("the cipher directory is left: %v", err)
+	}
+	is(t, ctx, "zz.cleared", body, "absent")
+}
+
 // TestAnEncryptedVolumeInsideADeployment: its key goes to the venue as input, so no argument has it.
 func TestAnEncryptedVolumeInsideADeployment(t *testing.T) {
 	for _, tool := range []string{"gocryptfs", "fusermount3"} {
@@ -429,6 +451,11 @@ func TestAnEncryptedVolumeInsideADeployment(t *testing.T) {
 	dir := string(placed(t, ctx, "vm.web.db", body, spec.VenueOutput{"shell": map[string]any{}, "access": []any{"exec"}}).Directory)
 	if dir != filepath.Join(mount, "files") {
 		t.Fatalf("the place is %q", dir)
+	}
+	var record kept
+	must(t, json.Unmarshal(c.entry["state vm.web.db/place"], &record))
+	if record.Within != "vm" {
+		t.Errorf("the record names the venue %q, want the parent deployment vm", record.Within)
 	}
 	must(t, os.WriteFile(filepath.Join(dir, "f"), []byte("top secret text"), 0o600))
 	must(t, to(ctx, "vm.web.db", body, "stopped"))
