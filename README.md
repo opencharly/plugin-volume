@@ -7,6 +7,11 @@ The kind `volume`: a named volume with its own lifecycle, which pods and virtual
 - `kind:volume` — one node for one volume. A deployment, which is a `pod` or a `vm`, mounts it by its name in `mount:`.
   A volume at the top of `charly.yml` stays when the deployments that mount it are removed. A volume that is written
   inside a deployment is removed with that deployment.
+- `driver:volume` — makes the storage of a volume when it is realized, and answers its place: for `bind` the directory
+  `host`, for `volume` the engine volume `charly-<name>`, for `encrypted` the directory `files` within the plaintext
+  mounted at `$CHARLY_RUNTIME_DIR/volume/<name>`. An `external` volume is never made, filled or removed. `volume` calls
+  `podman`; `encrypted` calls `gocryptfs` and `fusermount3`, and keeps its key in charly's `secret` store: without the
+  key the volume cannot be opened, and its files stay encrypted.
 
 Only the `description` is required:
 
