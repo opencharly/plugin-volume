@@ -1,0 +1,93 @@
+package volume
+
+import (
+	"context"
+	"encoding/base64"
+	"errors"
+	"fmt"
+
+	"github.com/opencharly/sdk"
+	"github.com/opencharly/sdk/deploykit"
+	"github.com/opencharly/spec/callerror"
+	"github.com/opencharly/spec/spec"
+	"github.com/opencharly/spec/storeroot"
+)
+
+// rows is the list of what fills a volume, empty where it is absent.
+func rows(body spec.Opaque) ([]spec.Pull, error) {
+	list, ok := body["pull"].([]any)
+	if !ok && body["pull"] != nil {
+		return nil, errors.New("its `pull` is no list")
+	}
+	pulls := make([]spec.Pull, 0, len(list))
+	for _, row := range list {
+		entry, ok := row.(map[string]any)
+		if !ok {
+			return nil, errors.New("an entry of its `pull` is no map")
+		}
+		pulls = append(pulls, entry)
+	}
+	return pulls, nil
+}
+
+// fillable refuses a volume whose filling this driver does not serve, before anything is made: a volume that
+// stayed empty without a word would look filled. An external volume is never filled (D-VOL-5).
+func (v volume) fillable(inside bool) error {
+	switch {
+	case v.external:
+		return nil
+	case v.from:
+		return errors.New("`from` is not served yet")
+	case len(v.pull) == 0:
+		return nil
+	case v.backing == "volume":
+		return errors.New("`pull` fills no volume of the engine yet")
+	case inside:
+		return errors.New("`pull` fills no volume inside a deployment yet")
+	}
+	return nil
+}
+
+// fill puts what `pull` lists into the volume, whose files are in a directory of this host, and replaces none
+// of them (D-PULL-1, D-VOL-4).
+func fill(ctx context.Context, v volume, dir spec.Directory) error {
+	if v.external || len(v.pull) == 0 {
+		return nil
+	}
+	state, err := storeroot.Dir(storeroot.RootState)
+	if err != nil {
+		return err
+	}
+	run, err := deploykit.RunVolumePull(ctx, deploykit.VolumePullRequest{
+		VolumeName: v.foreign(),
+		Entries:    v.pull,
+		Env: deploykit.PullEnv{
+			VolumeRoot: string(dir),
+			LockRoot:   state,
+			ResolveSecret: func(name string) (string, error) {
+				return secret(ctx, spec.Name(name))
+			},
+		},
+	})
+	if err == nil {
+		err = run.Wait(ctx)
+	}
+	if err != nil {
+		return callerror.Errorf("unavailable", "%s", fmt.Errorf("the volume %s: %w", v.id, err))
+	}
+	return nil
+}
+
+// secret is the value of a secret of the credential store.
+func secret(ctx context.Context, name spec.Name) (string, error) {
+	e, err := sdk.ExecutorForInvoke(ctx, "")
+	if err != nil {
+		return "", err
+	}
+	got, err := e.Get(ctx, spec.StoreKeyWire{Secret: name})
+	if err != nil {
+		return "", err
+	}
+	raw, err := base64.StdEncoding.DecodeString(string(got.Secret))
+	return string(raw), err
+}
