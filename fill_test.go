@@ -67,7 +67,8 @@ func TestAVolumeThatIsNotFilledIsRefused(t *testing.T) {
 	ctx := filled(t)
 	pull := []any{map[string]any{"url": "https://example.invalid/f"}}
 	for want, in := range map[string]spec.RealizeInput{
-		"`from`":              {Identity: "web.data", Body: spec.Opaque{"from": "box"}},
+		"no image of box":     from("web.data", "box", "candy", spec.WireArtifactRef{}),
+		"a clone of other":    from("web.data", "other", "volume", spec.WireArtifactRef{}),
 		"engine":              {Identity: "web.data", Body: spec.Opaque{"type": "volume", "pull": pull}},
 		"inside a deployment": {Identity: "web.app.data", Body: spec.Opaque{"pull": pull}, Parent: spec.VenueOutput{"a": "b"}},
 		"`source`":            {Identity: "web.data", Body: spec.Opaque{"pull": []any{map[string]any{"source": "/tmp"}}}},

@@ -50,6 +50,9 @@ func (c *core) Get(_ context.Context, in *pb.GetInput) (*pb.GetOutput, error) {
 	if key.State != nil {
 		name, store = string(key.State.Identity+"/")+string(key.State.Name), "state"
 	}
+	if key.Artifact != "" {
+		name, store = string(key.Artifact), "artifact"
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	value, ok := c.entry[store+" "+name]
@@ -533,11 +536,23 @@ func TestAnEngineVolumeIsRemovedAtAbsent(t *testing.T) {
 	}
 }
 
+// podman gives the test an engine with a store of its own. In the one of the user who runs the test, a container
+// whose processes were killed makes podman 5 refuse every command, and the test would leave its volumes there.
 func podman(t *testing.T) {
 	t.Helper()
 	if _, err := exec.LookPath("podman"); err != nil {
 		t.Skip("podman is not on this machine")
 	}
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	for _, name := range []string{"XDG_DATA_HOME", "XDG_CONFIG_HOME"} {
+		t.Setenv(name, "")
+	}
+	t.Cleanup(func() { // ends the process that podman keeps for its user namespace
+		if out, err := exec.Command("podman", "system", "migrate").CombinedOutput(); err != nil {
+			t.Errorf("podman system migrate: %v: %s", err, out)
+		}
+	})
 }
 
 // TestAVolumeInsideADeployment: the driver works in the venue around the volume, with the roots of that one.
