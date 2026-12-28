@@ -28,6 +28,8 @@ type volume struct {
 	backing  string
 	host     string // the host path it names, or the default one of its backing
 	external bool
+	from     bool // it names a `from` that fills it
+	pull     []spec.Pull
 }
 
 // foreign is the name of the node outside charly (D-NEST-4).
@@ -43,6 +45,10 @@ func read(id spec.Ref, body spec.Opaque) (volume, error) {
 		return v, refused(id, err)
 	}
 	if v.external, err = truth(body, "external", false); err != nil {
+		return v, refused(id, err)
+	}
+	v.from = body["from"] != nil
+	if v.pull, err = rows(body); err != nil {
 		return v, refused(id, err)
 	}
 	if v.backing == "" {
@@ -66,6 +72,9 @@ func realize(ctx context.Context, in spec.RealizeInput, _ sdk.Arm) (spec.Realize
 	if err != nil {
 		return out, err
 	}
+	if err := v.fillable(in.Parent != nil); err != nil {
+		return out, refused(v.id, err)
+	}
 	record := kept{Type: v.backing, Host: v.host}
 	if in.Parent != nil {
 		record.Within = around(v.id)
@@ -80,6 +89,9 @@ func realize(ctx context.Context, in spec.RealizeInput, _ sdk.Arm) (spec.Realize
 	}
 	place, err := backings[v.backing].open(ctx, at, v, !v.external)
 	if err != nil {
+		return out, err
+	}
+	if err := fill(ctx, v, place.Directory); err != nil {
 		return out, err
 	}
 	out.Volume = &place
