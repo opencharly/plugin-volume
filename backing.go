@@ -153,16 +153,17 @@ mkdir -p -m 700 -- "$2/files" || fail`, cipher, mount)
 	return place, err
 }
 
+// key is the stored key of an encrypted volume. With create, one that is not there is made and stored.
 func (v volume) key(ctx context.Context, create bool) ([]byte, error) {
 	e, err := sdk.ExecutorForInvoke(ctx, "")
 	if err != nil {
 		return nil, err
 	}
-	got, err := e.Get(ctx, spec.StoreKeyWire{Secret: v.secret()})
+	stored, err := v.storedKey(ctx, e)
 	if err == nil {
-		return base64.StdEncoding.DecodeString(string(got.Secret))
+		return stored, nil
 	}
-	if !missing(err) {
+	if !answered(err, "not_found") {
 		return nil, err
 	}
 	if !create {
@@ -172,7 +173,18 @@ func (v volume) key(ctx context.Context, create bool) ([]byte, error) {
 	_, _ = rand.Read(raw) // it never fails
 	key := []byte(hex.EncodeToString(raw))
 	_, err = e.Put(ctx, spec.PutInputWire{Secret: spec.Base64(base64.StdEncoding.EncodeToString(key)), Key: v.secret()})
+	if answered(err, "conflict") { // another call stored one since (D-SEC-4)
+		return v.storedKey(ctx, e)
+	}
 	return key, err
+}
+
+func (v volume) storedKey(ctx context.Context, e *sdk.Executor) ([]byte, error) {
+	got, err := e.Get(ctx, spec.StoreKeyWire{Secret: v.secret()})
+	if err != nil {
+		return nil, err
+	}
+	return base64.StdEncoding.DecodeString(string(got.Secret))
 }
 
 func (s sealed) close(ctx context.Context, at site, v volume) error {
