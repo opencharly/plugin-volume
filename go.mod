@@ -3,8 +3,8 @@ module github.com/opencharly/plugin-volume
 go 1.27.5
 
 require (
-	github.com/opencharly/sdk v0.2026362.141
-	github.com/opencharly/spec v0.2026362.216
+	github.com/opencharly/sdk v0.2026362.742
+	github.com/opencharly/spec v0.2026362.600
 	google.golang.org/grpc v1.86.0
 )
 
