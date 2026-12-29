@@ -20,7 +20,7 @@ Only the `description` is required:
 | `type` | what holds the data: `bind`, a directory; `volume`, a volume of the container engine; `encrypted`, an encrypted directory | `bind` |
 | `host` | the directory on the host | for a `bind`, `$CHARLY_DATA_HOME/volume/<name>` |
 | `from` | what the volume starts as: a box, for what it has at the mount point of the volume's name, or a source, for all of it | the volume starts empty |
-| `pull` | a list of what to add: a download (`url`), a `source`, or a `command` that a tool of the box runs; a file that is there stays as it is | nothing is added |
+| `pull` | a list of what to add: a download (`url`), a `source`, or a `command` that a tool of the box runs (of the three, only `url` works yet, see below); a file that is there stays as it is | nothing is added |
 | `external` | `true` for a volume that charly mounts, but never creates, fills or removes | `false` |
 | `lease` | `exclusive`: only one deployment may write the volume, whatever the mount points of the boxes say; `shared` changes nothing | the boxes decide |
 | `config` | options for that `type` | none |
