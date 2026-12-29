@@ -61,7 +61,7 @@ func TestAPullFillsAVolumeInsideADeployment(t *testing.T) {
 // space.
 func TestAVolumeInsideADeploymentStartsAsTheContentOfItsBox(t *testing.T) {
 	ctx, c, root := begin(t)
-	t.Setenv("CHARLY_CACHE_HOME", filepath.Join(root, "cache"))
+	t.Setenv("CHARLY_STATE_HOME", filepath.Join(root, "state"))
 	data := filepath.Join(t.TempDir(), "app data")
 	c.container = shellOf(t, data)
 	of := stored(t, c, labels, layerOf(t, entry{"srv/", ""}, entry{"srv/db/", ""}, entry{"srv/db/a b", "one"}, entry{"srv/db/d/", ""}, entry{"srv/db/d/x", "two"}, entry{"srv/db/l -> a b", ""}))
@@ -87,5 +87,29 @@ func TestAVolumeInsideADeploymentStartsAsTheContentOfItsBox(t *testing.T) {
 	must(t, err)
 	if _, err := os.Stat(filepath.Join(dir, "a b")); err == nil {
 		t.Error("a second realize put a removed file back")
+	}
+}
+
+// TestAWriteThatFailsInTheVenueFailsTheRealize (D-LAW-5): a directory, a link and a file that cannot be written
+// are each an error, never a skip.
+func TestAWriteThatFailsInTheVenueFailsTheRealize(t *testing.T) {
+	if os.Geteuid() == 0 || os.Getenv("ZZ_VENUE") != "" {
+		t.Skip("root writes into a read-only directory")
+	}
+	for kind, one := range map[string]entry{"directory": {"srv/db/d/", ""}, "link": {"srv/db/l -> a", ""}, "file": {"srv/db/a", "one"}} {
+		t.Run(kind, func(t *testing.T) {
+			ctx, c, root := begin(t)
+			t.Setenv("CHARLY_STATE_HOME", filepath.Join(root, "state"))
+			data := t.TempDir()
+			c.container = shellOf(t, data)
+			dir := data + "/charly/volume/vm--web--db"
+			must(t, os.MkdirAll(dir, 0o700))
+			must(t, os.Chmod(dir, 0o500))
+			t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+			in := from("vm.web.db", "box", "candy", stored(t, c, labels, layerOf(t, entry{"srv/", ""}, entry{"srv/db/", ""}, one)))
+			in.Parent = spec.VenueOutput{"shell": map[string]any{}, "access": []any{"exec"}}
+			_, err := realize(ctx, in, nil)
+			refusal(t, err, "vm.web.db", "status 64")
+		})
 	}
 }

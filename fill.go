@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"os"
 
 	"github.com/opencharly/sdk"
 	"github.com/opencharly/sdk/deploykit"
@@ -56,7 +57,7 @@ func (v volume) fillable(in spec.RealizeInput) error {
 
 // fill puts what `pull` lists into the volume, whose files are in the directory dir of the site at, and
 // replaces none of them (D-PULL-1, D-VOL-4).
-func fill(ctx context.Context, v volume, at site, dir spec.Directory) error {
+func fill(ctx context.Context, v volume, at site, dir spec.Directory) (err error) {
 	if v.external || len(v.pull) == 0 {
 		return nil
 	}
@@ -84,6 +85,8 @@ func fill(ctx context.Context, v volume, at site, dir spec.Directory) error {
 			return err
 		}
 		env.VolumeRoot, env.Store = stage, sent{at: far, staging: stage, dir: string(dir)}
+		// A failed row leaves nothing behind: the core's cache keeps what was downloaded.
+		defer func() { err = errors.Join(err, os.RemoveAll(stage)) }()
 	}
 	run, err := deploykit.RunVolumePull(ctx, deploykit.VolumePullRequest{VolumeName: v.foreign(), Entries: v.pull, Env: env})
 	if err == nil {

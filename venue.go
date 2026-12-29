@@ -22,11 +22,11 @@ func (v volume) staging(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	cache, err := (here{core}).dir(ctx, "$CHARLY_CACHE_HOME")
+	state, err := (here{core}).dir(ctx, "$CHARLY_STATE_HOME")
 	if err != nil {
 		return "", err
 	}
-	stage := filepath.Join(cache, "volume", v.foreign()+".staging")
+	stage := filepath.Join(state, "volume", v.foreign()+".staging")
 	if err := os.RemoveAll(stage); err != nil { // of a realize that was cut off
 		return "", err
 	}
