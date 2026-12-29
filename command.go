@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -12,6 +13,7 @@ import (
 	"go.yaml.in/yaml/v4"
 
 	"github.com/opencharly/sdk"
+	"github.com/opencharly/spec/callerror"
 	"github.com/opencharly/spec/spec"
 )
 
@@ -71,30 +73,44 @@ func removeCommand(ctx context.Context, c sdk.Command, id spec.Ref) error {
 	return err
 }
 
-// mounting are the deployments of this machine whose resolved value mounts the volume by its name.
+// mounting are the deployments of this machine that mount the volume by its name: as their resolved value has it,
+// and as this machine's document writes it, for a node of the project with the same name answers for the former
+// (D-ROLE-9). Core says which entries of the document are nodes: a field such as `driver:` is keyed by the same words
+// (D-LOAD-2).
 func mounting(ctx context.Context, core *sdk.Executor, id spec.Ref) ([]string, error) {
 	document, err := localDocument(ctx, core)
 	if err != nil {
 		return nil, err
 	}
 	var by []string
-	for _, name := range deployments("", document) {
-		if strings.HasPrefix(string(id), name+".") {
-			return nil, fmt.Errorf("%s is written inside %s, and goes with that deployment", id, name)
+	for _, d := range deployments("", document) {
+		resolved, err := core.Project(ctx, d.name)
+		var said *callerror.Error
+		if errors.As(err, &said) && said.Said.Code == "not_found" {
+			continue
 		}
-		node, err := core.Project(ctx, name)
 		if err != nil {
 			return nil, err
 		}
-		mounts, _ := node.Value["mount"].(map[string]any)
-		for _, m := range mounts {
-			if mount, _ := m.(map[string]any); mount["name"] == string(id) {
-				by = append(by, name)
-				break
-			}
+		if strings.HasPrefix(string(id), d.name+".") {
+			return nil, fmt.Errorf("%s is written inside %s, and goes with that deployment", id, d.name)
+		}
+		if names(resolved.Value["mount"], id) || names(d.node["mount"], id) {
+			by = append(by, d.name)
 		}
 	}
 	return by, nil
+}
+
+// names says whether a mount of the map names the volume.
+func names(mount any, id spec.Ref) bool {
+	named, _ := mount.(map[string]any)
+	for _, m := range named {
+		if written, _ := m.(map[string]any); written["name"] == string(id) {
+			return true
+		}
+	}
+	return false
 }
 
 // localDocument is this machine's own document, as a tree.
@@ -114,9 +130,16 @@ func localDocument(ctx context.Context, core *sdk.Executor) (map[string]any, err
 	return document, nil
 }
 
-// deployments are the names of the nodes of a deployment kind below at, with those written inside them (D-NEST-1).
-func deployments(at string, nodes map[string]any) []string {
-	var found []string
+// candidate is one that may be a deployment: its name and what the document writes under it.
+type candidate struct {
+	name string
+	node map[string]any
+}
+
+// deployments are the entries below at that carry the word of a deployment kind, with those written inside them
+// (D-NEST-1).
+func deployments(at string, nodes map[string]any) []candidate {
+	var found []candidate
 	for _, key := range slices.Sorted(maps.Keys(nodes)) {
 		node, ok := nodes[key].(map[string]any)
 		if !ok {
@@ -125,7 +148,8 @@ func deployments(at string, nodes map[string]any) []string {
 		for _, kind := range []string{"pod", "vm", "local", "kubernetes", "agent"} {
 			if _, ok := node[kind]; ok {
 				name := strings.TrimPrefix(at+"."+key, ".")
-				found = append(append(found, name), deployments(name, node)...)
+				body, _ := node[kind].(map[string]any)
+				found = append(append(found, candidate{name, body}), deployments(name, node)...)
 				break
 			}
 		}

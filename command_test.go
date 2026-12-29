@@ -78,14 +78,18 @@ func TestAVolumeIsRemovedWhenNoDeploymentMountsIt(t *testing.T) {
 	must(t, os.WriteFile(filepath.Join(dir, "m"), []byte("x"), 0o600))
 	c.call = ctx
 	const volume = "models:\n  volume: {description: d}\n"
-	for by, doc := range map[string]string{
-		"web":     "web:\n  pod: {}\n",
-		"app.api": "app:\n  pod: {}\n  api:\n    pod: {}\n",
+	for _, deployed := range []struct {
+		by, document string
+		web          spec.Opaque // the resolved value of web, which a node of the project may answer
+	}{
+		{"web", "web:\n  pod: {}\n", mountOf("models")},
+		{"app.api", "app:\n  pod: {}\n  api:\n    pod: {}\n", nil},
+		{"web", "web:\n  pod: {mount: {m: {name: models}}}\n", nil},
 	} {
-		document(t, c, volume+doc)
-		c.nodes = map[string]spec.Resolved{"models": node("volume", spec.Opaque{}), "web": node("pod", mountOf("models")), "app": node("pod", nil), "app.api": node("pod", mountOf("models"))}
+		document(t, c, volume+deployed.document)
+		c.nodes = map[string]spec.Resolved{"models": node("volume", spec.Opaque{}), "web": node("pod", deployed.web), "app": node("pod", nil), "app.api": node("pod", mountOf("models"))}
 		_, err := removed(ctx, "models", "text")
-		refusal(t, err, "models", "mounted by "+by+";")
+		refusal(t, err, "models", "mounted by "+deployed.by+";")
 	}
 	document(t, c, volume+"web:\n  pod: {}\n")
 	c.nodes = map[string]spec.Resolved{"models": node("volume", spec.Opaque{"external": true, "host": "/srv/m"}), "web": node("pod", mountOf("other"))}
@@ -102,6 +106,8 @@ func TestAVolumeIsRemovedWhenNoDeploymentMountsIt(t *testing.T) {
 		t.Fatalf("a refused removal moved %v", c.moved)
 	}
 	c.nodes["models"] = node("volume", spec.Opaque{})
+	// `driver:` is a field of the document, though its keys are the words of the deployment kinds (D-DRV-1).
+	document(t, c, "driver:\n  pod: podman\n"+volume+"web:\n  pod: {}\n")
 	said, err := removed(ctx, "models", "json")
 	must(t, err)
 	if strings.TrimSpace(said) != `{"removed":true,"volume":"models"}` {
