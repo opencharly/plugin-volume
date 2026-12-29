@@ -74,7 +74,7 @@ func recall(ctx context.Context, id spec.Ref) (kept, error) {
 	}
 	key := recordKey(id)
 	got, err := e.Get(ctx, spec.StoreKeyWire{State: &key})
-	if missing(err) || err == nil && got.State == nil {
+	if answered(err, "not_found") || err == nil && got.State == nil {
 		return record, nil
 	}
 	if err != nil {
@@ -87,10 +87,10 @@ func recall(ctx context.Context, id spec.Ref) (kept, error) {
 	return record, json.Unmarshal(raw, &record)
 }
 
-// missing tells an entry that a store does not have from a store that did not answer.
-func missing(err error) bool {
+// answered tells the error code of a store from any other error, such as that of a store that did not answer.
+func answered(err error, code string) bool {
 	var e *callerror.Error
-	return errors.As(err, &e) && e.Said.Code == "not_found"
+	return errors.As(err, &e) && string(e.Said.Code) == code
 }
 
 // search is where a host tool is looked for: a plugin starts without an environment (D-PROTO-2).

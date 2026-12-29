@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -33,6 +34,8 @@ type core struct {
 	mu        sync.Mutex
 	entry     map[string]json.RawMessage
 	container []string
+	// between runs before a secret is stored: what another call does, or the error the store has.
+	between func(name string) error
 	// nodes are what `project` answers, and call the context of the test, in which a transition reaches the driver.
 	nodes map[string]spec.Resolved
 	call  context.Context
@@ -86,6 +89,14 @@ func (c *core) Put(_ context.Context, in *pb.PutInput) (*pb.PutOutput, error) {
 		var name string
 		if err := json.Unmarshal(put["key"], &name); err != nil {
 			return nil, err
+		}
+		if c.between != nil {
+			if err := c.between(name); err != nil {
+				return nil, err
+			}
+		}
+		if _, there := c.entry["secret "+name]; there {
+			return nil, callerror.Errorf("conflict", "the secret %s has a value", name)
 		}
 		c.entry["secret "+name] = v
 		kept = v
@@ -420,6 +431,22 @@ func TestAnEncryptedVolume(t *testing.T) {
 			t.Errorf("%s is left: %v", d, err)
 		}
 	}
+}
+
+// TestAKeyThatAnotherCallStoredIsUsed (D-SEC-4): two calls make the same volume, and the other one's key is stored
+// after this one found none.
+func TestAKeyThatAnotherCallStoredIsUsed(t *testing.T) {
+	ctx, c, _ := begin(t)
+	c.between = func(name string) error {
+		c.entry["secret "+name] = json.RawMessage(strconv.Quote(base64.StdEncoding.EncodeToString([]byte("the other key"))))
+		return nil
+	}
+	if key, err := (volume{id: "shop.db"}).key(ctx, true); err != nil || string(key) != "the other key" {
+		t.Errorf("%q, %v", key, err)
+	}
+	c.between = func(string) error { return callerror.Errorf("unavailable", "the store is locked") }
+	_, err := (volume{id: "shop.other"}).key(ctx, true)
+	refusal(t, err, "the store is locked")
 }
 
 // TestAnEncryptedVolumeDeletedOutOfBandIsAbsent: the cipher directory is gone while the place is still recorded.
