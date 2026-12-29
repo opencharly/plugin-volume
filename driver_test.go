@@ -2,9 +2,11 @@ package volume
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net"
 	"os"
 	"os/exec"
@@ -79,20 +81,24 @@ func (c *core) Put(_ context.Context, in *pb.PutInput) (*pb.PutOutput, error) {
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	var kept json.RawMessage
 	if v, ok := put["secret"]; ok {
 		var name string
 		if err := json.Unmarshal(put["key"], &name); err != nil {
 			return nil, err
 		}
 		c.entry["secret "+name] = v
+		kept = v
 	} else {
 		var key spec.StateKey
 		if err := json.Unmarshal(put["key"], &key); err != nil {
 			return nil, err
 		}
 		c.entry["state "+string(key.Identity)+"/"+string(key.Name)] = put["state"]
+		kept = put["state"]
 	}
-	return &pb.PutOutput{Put: []byte(`{}`)}, nil
+	answer, err := json.Marshal(spec.PutOutput{Digest: spec.Digest(fmt.Sprintf("sha256:%x", sha256.Sum256(kept)))})
+	return &pb.PutOutput{Put: answer}, err
 }
 
 func (c *core) Exec(stream pb.Charly_ExecServer) error {
@@ -176,6 +182,11 @@ func begin(t *testing.T) (context.Context, *core, string) {
 	root := t.TempDir()
 	t.Setenv("CHARLY_DATA_HOME", filepath.Join(root, "data dir")) // a space, so a word that is not quoted shows
 	t.Setenv("CHARLY_RUNTIME_DIR", filepath.Join(root, "run dir"))
+	if os.Getenv("XDG_RUNTIME_DIR") == "" { // a CI job has none, and core answers no empty path
+		run := filepath.Join(root, "user run")
+		must(t, os.Mkdir(run, 0o700))
+		t.Setenv("XDG_RUNTIME_DIR", run)
+	}
 	c := &core{entry: map[string]json.RawMessage{}}
 	wire, server := bufconn.Listen(1<<20), grpc.NewServer()
 	pb.RegisterCharlyServer(server, c)

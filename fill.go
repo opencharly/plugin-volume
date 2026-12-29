@@ -108,6 +108,6 @@ func secret(ctx context.Context, name spec.Name) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	raw, err := base64.StdEncoding.DecodeString(string(got.Secret))
+	raw, err := base64.StdEncoding.DecodeString(string(*got.Secret))
 	return string(raw), err
 }

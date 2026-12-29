@@ -166,7 +166,7 @@ func (v volume) key(ctx context.Context, create bool) ([]byte, error) {
 	}
 	got, err := e.Get(ctx, spec.StoreKeyWire{Secret: v.secret()})
 	if err == nil {
-		return base64.StdEncoding.DecodeString(string(got.Secret))
+		return base64.StdEncoding.DecodeString(string(*got.Secret))
 	}
 	if !missing(err) {
 		return nil, err
@@ -177,7 +177,7 @@ func (v volume) key(ctx context.Context, create bool) ([]byte, error) {
 	raw := make([]byte, 32)
 	_, _ = rand.Read(raw) // it never fails
 	key := []byte(hex.EncodeToString(raw))
-	_, err = e.Put(ctx, spec.PutInputWire{Secret: spec.Base64(base64.StdEncoding.EncodeToString(key)), Key: v.secret()})
+	_, err = e.Put(ctx, spec.PutInputWire{Secret: new(spec.Base64(base64.StdEncoding.EncodeToString(key))), Key: v.secret()})
 	return key, err
 }
 
