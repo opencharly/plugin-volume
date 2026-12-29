@@ -3,8 +3,10 @@ package volume
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -18,7 +20,7 @@ import (
 
 func document(t *testing.T, c *core, yaml string) {
 	t.Helper()
-	raw, err := json.Marshal(spec.StoreValueWire{LocalDocument: &spec.LocalDocument{Content: spec.Base64(base64.StdEncoding.EncodeToString([]byte(yaml)))}})
+	raw, err := json.Marshal(spec.StoreValueWire{LocalDocument: &spec.LocalDocument{Content: spec.Base64(base64.StdEncoding.EncodeToString([]byte(yaml))), Read: spec.Digest(fmt.Sprintf("sha256:%x", sha256.Sum256([]byte(yaml))))}})
 	must(t, err)
 	c.mu.Lock()
 	defer c.mu.Unlock()

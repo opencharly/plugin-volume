@@ -2,9 +2,11 @@ package volume
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net"
 	"os"
 	"os/exec"
@@ -79,20 +81,24 @@ func (c *core) Put(_ context.Context, in *pb.PutInput) (*pb.PutOutput, error) {
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	var kept json.RawMessage
 	if v, ok := put["secret"]; ok {
 		var name string
 		if err := json.Unmarshal(put["key"], &name); err != nil {
 			return nil, err
 		}
 		c.entry["secret "+name] = v
+		kept = v
 	} else {
 		var key spec.StateKey
 		if err := json.Unmarshal(put["key"], &key); err != nil {
 			return nil, err
 		}
 		c.entry["state "+string(key.Identity)+"/"+string(key.Name)] = put["state"]
+		kept = put["state"]
 	}
-	return &pb.PutOutput{Put: []byte(`{}`)}, nil
+	answer, err := json.Marshal(spec.PutOutput{Digest: spec.Digest(fmt.Sprintf("sha256:%x", sha256.Sum256(kept)))})
+	return &pb.PutOutput{Put: answer}, err
 }
 
 func (c *core) Exec(stream pb.Charly_ExecServer) error {
