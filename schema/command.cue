@@ -16,5 +16,5 @@ import "github.com/opencharly/spec/schema"
 // #RemoveArgument — the arguments of `charly volume remove`.
 #RemoveArgument: {
 	// The volume's name.
-	name!: schema.#Name
+	name!: schema.#Ref @ref(volume)
 }

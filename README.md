@@ -50,11 +50,11 @@ deployment that writes the same volume is an error. Three ways to put it right:
 
 Two more errors: two volumes with the same `host`, and `lease: shared` on a volume whose mount point is `exclusive`.
 
-**Removing a volume's storage.** `charly volume remove <name>` removes what holds the files of a volume written at the top
-of this machine's own `charly.yml`: its directory, its engine volume, or its encrypted files (their key stays in the
-`secret` store). It refuses while a deployment in that file mounts the name, and for an `external` volume. The entry of
-the volume stays in the file. The next deployment that mounts it makes a new volume, and fills it from `from` and `pull`
-again. A volume written inside a deployment goes with that deployment, not with this command.
+**Removing a volume's storage.** `charly volume remove <name>` removes what holds the files of a volume: its directory,
+its engine volume, or its encrypted files (their key stays in the `secret` store). It refuses while a deployment in this
+machine's own `charly.yml` mounts that name, for an `external` volume, and for a volume written inside a deployment,
+which goes with that deployment. The volume's entry stays in its file. The next deployment that mounts it makes a new
+volume, and fills it from `from` and `pull` again.
 
 ## Use it
 

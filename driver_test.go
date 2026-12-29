@@ -31,6 +31,10 @@ type core struct {
 	mu        sync.Mutex
 	entry     map[string]json.RawMessage
 	container []string
+	// nodes are what `project` answers, and call the context of the test, in which a transition reaches the driver.
+	nodes map[string]spec.Resolved
+	call  context.Context
+	moved []string
 }
 
 func (c *core) Get(_ context.Context, in *pb.GetInput) (*pb.GetOutput, error) {
