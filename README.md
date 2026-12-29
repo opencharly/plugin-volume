@@ -30,8 +30,10 @@ A later deploy copies nothing: a file you deleted stays deleted, and a new versi
 A pod needs no `from` for a mount point that its box declares: unless the mount says a `path` or the `name` of a volume,
 its volume starts as what the box has there.
 
-Not possible yet, and an error: a `from` that names another volume, a `source` or `command` row of `pull`, and a `from`
-or `pull` for the volume of a pod that runs inside another deployment.
+For a pod that runs inside another deployment, `from` and `pull` work the same way: the files are fetched on your
+machine and then sent into that deployment, which needs a POSIX shell and `mktemp` for it.
+
+Not possible yet, and an error: a `from` that names another volume, and a `source` or `command` row of `pull`.
 
 **One volume has one writer.** A mount writes, unless it or the mount point of the box says `writable: false`. A second
 deployment that writes the same volume is an error. Three ways to put it right:

@@ -66,15 +66,13 @@ func TestAFailedFillIsAnError(t *testing.T) {
 // TestAVolumeThatIsNotFilledIsRefused: nothing is made of a volume that would stay empty without a word.
 func TestAVolumeThatIsNotFilledIsRefused(t *testing.T) {
 	ctx := filled(t)
-	pull := []any{map[string]any{"url": "https://example.invalid/f"}}
 	for want, in := range map[string]spec.RealizeInput{
-		"no image of box":     from("web.data", "box", "candy", spec.WireArtifactRef{}),
-		"a clone of other":    from("web.data", "other", "volume", spec.WireArtifactRef{}),
-		"inside a deployment": {Identity: "web.app.data", Body: spec.Opaque{"pull": pull}, Parent: spec.VenueOutput{"a": "b"}},
-		"`source`":            {Identity: "web.data", Body: spec.Opaque{"pull": []any{map[string]any{"source": "/tmp"}}}},
-		"`command`":           {Identity: "web.data", Body: spec.Opaque{"pull": []any{map[string]any{"command": "true", "guard": map[string]any{"unless": "false"}}}}},
-		"no list":             {Identity: "web.data", Body: spec.Opaque{"pull": "f"}},
-		"no map":              {Identity: "web.data", Body: spec.Opaque{"pull": []any{"f"}}},
+		"no image of box":  from("web.data", "box", "candy", spec.WireArtifactRef{}),
+		"a clone of other": from("web.data", "other", "volume", spec.WireArtifactRef{}),
+		"`source`":         {Identity: "web.data", Body: spec.Opaque{"pull": []any{map[string]any{"source": "/tmp"}}}},
+		"`command`":        {Identity: "web.data", Body: spec.Opaque{"pull": []any{map[string]any{"command": "true", "guard": map[string]any{"unless": "false"}}}}},
+		"no list":          {Identity: "web.data", Body: spec.Opaque{"pull": "f"}},
+		"no map":           {Identity: "web.data", Body: spec.Opaque{"pull": []any{"f"}}},
 	} {
 		_, err := realize(ctx, in, nil)
 		refusal(t, err, "web", want)

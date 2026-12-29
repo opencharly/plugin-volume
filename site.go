@@ -155,13 +155,18 @@ func (i inside) dir(ctx context.Context, host string) (string, error) {
 }
 
 func (i inside) run(ctx context.Context, stdin []byte, script string, args ...string) (string, int, error) {
-	words := []string{"sh -c", shellquote.ShellQuote(script), "sh"}
-	for _, a := range args {
-		words = append(words, shellquote.ShellQuote(a))
-	}
 	var input io.Reader // none, unless the script reads one
 	if stdin != nil {
 		input = bytes.NewReader(stdin)
+	}
+	return i.send(ctx, input, script, args...)
+}
+
+// send is run with an input that is read while the script runs, as a file of any size is.
+func (i inside) send(ctx context.Context, input io.Reader, script string, args ...string) (string, int, error) {
+	words := []string{"sh -c", shellquote.ShellQuote(script), "sh"}
+	for _, a := range args {
+		words = append(words, shellquote.ShellQuote(a))
 	}
 	out, said, exit, err := i.venue.RunCaptureInput(ctx, strings.Join(words, " "), "", input)
 	if err != nil {

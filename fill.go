@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"os"
 
 	"github.com/opencharly/sdk"
 	"github.com/opencharly/sdk/deploykit"
@@ -37,8 +38,6 @@ func (v volume) fillable(in spec.RealizeInput) error {
 		return nil
 	case v.from == "" && len(v.pull) == 0:
 		return nil
-	case in.Parent != nil:
-		return errors.New("a volume inside a deployment is not filled yet")
 	case v.from != "" && in.Reference[v.from].Kind == "volume":
 		return fmt.Errorf("it is a clone of %s, and no volume is cloned yet", v.from)
 	case v.from != "" && in.Artifact.Digest == "":
@@ -56,9 +55,9 @@ func (v volume) fillable(in spec.RealizeInput) error {
 	return nil
 }
 
-// fill puts what `pull` lists into the volume, whose files are in a directory of this host, and replaces none
-// of them (D-PULL-1, D-VOL-4).
-func fill(ctx context.Context, v volume, dir spec.Directory) error {
+// fill puts what `pull` lists into the volume, whose files are in the directory dir of the site at, and
+// replaces none of them (D-PULL-1, D-VOL-4).
+func fill(ctx context.Context, v volume, at site, dir spec.Directory) (err error) {
 	if v.external || len(v.pull) == 0 {
 		return nil
 	}
@@ -79,6 +78,15 @@ func fill(ctx context.Context, v volume, dir spec.Directory) error {
 		if *place, err = (here{core}).dir(ctx, root); err != nil {
 			return err
 		}
+	}
+	if far, ok := at.(inside); ok { // the rows write on this host, and the store sends what they write
+		stage, err := v.staging(ctx)
+		if err != nil {
+			return err
+		}
+		env.VolumeRoot, env.Store = stage, sent{at: far, staging: stage, dir: string(dir)}
+		// A failed row leaves nothing behind: the core's cache keeps what was downloaded.
+		defer func() { err = errors.Join(err, os.RemoveAll(stage)) }()
 	}
 	run, err := deploykit.RunVolumePull(ctx, deploykit.VolumePullRequest{VolumeName: v.foreign(), Entries: v.pull, Env: env})
 	if err == nil {

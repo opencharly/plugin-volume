@@ -114,7 +114,7 @@ func realize(ctx context.Context, in spec.RealizeInput, _ sdk.Arm) (spec.Realize
 		}
 	}
 	if v.from != "" && !v.external && !record.Started {
-		if err := v.start(ctx, in, string(dir)); err != nil {
+		if err := v.startAt(ctx, in, at, string(dir)); err != nil {
 			return out, refused(v.id, err)
 		}
 		record.Started = true
@@ -122,7 +122,7 @@ func realize(ctx context.Context, in spec.RealizeInput, _ sdk.Arm) (spec.Realize
 			return out, err
 		}
 	}
-	if err := fill(ctx, v, dir); err != nil {
+	if err := fill(ctx, v, at, dir); err != nil {
 		return out, err
 	}
 	out.Volume = &place
