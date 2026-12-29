@@ -101,3 +101,13 @@ func TestAnEncryptedVolumeThatIsClosedStaysClosed(t *testing.T) {
 	holds(t, string(out.Volume.Directory), map[string]string{"f": "one"})
 	is(t, ctx, "source", body, "stopped")
 }
+
+// TestAVolumeInsideADeploymentIsNotCloned: its files are in the venue around it, out of reach of the copy.
+func TestAVolumeInsideADeploymentIsNotCloned(t *testing.T) {
+	ctx, c, root := begin(t)
+	t.Setenv("CHARLY_STATE_HOME", filepath.Join(root, "state"))
+	c.container = []string{"env", "-i", "PATH=/usr/bin:/bin", "HOME=" + t.TempDir(), "XDG_DATA_HOME=" + t.TempDir()}
+	placed(t, ctx, "vm.web.data", spec.Opaque{}, spec.VenueOutput{"shell": map[string]any{}, "access": []any{"exec"}})
+	_, err := realize(ctx, cloneOf("copy", "vm.web.data", nil, nil), nil)
+	refusal(t, err, "copy", "vm.web.data", "inside a deployment")
+}
