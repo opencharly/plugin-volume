@@ -182,6 +182,11 @@ func begin(t *testing.T) (context.Context, *core, string) {
 	root := t.TempDir()
 	t.Setenv("CHARLY_DATA_HOME", filepath.Join(root, "data dir")) // a space, so a word that is not quoted shows
 	t.Setenv("CHARLY_RUNTIME_DIR", filepath.Join(root, "run dir"))
+	if os.Getenv("XDG_RUNTIME_DIR") == "" { // a CI job has none, and core answers no empty path
+		run := filepath.Join(root, "user run")
+		must(t, os.Mkdir(run, 0o700))
+		t.Setenv("XDG_RUNTIME_DIR", run)
+	}
 	c := &core{entry: map[string]json.RawMessage{}}
 	wire, server := bufconn.Listen(1<<20), grpc.NewServer()
 	pb.RegisterCharlyServer(server, c)
