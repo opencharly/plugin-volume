@@ -67,12 +67,12 @@ func TestAFailedFillIsAnError(t *testing.T) {
 func TestAVolumeThatIsNotFilledIsRefused(t *testing.T) {
 	ctx := filled(t)
 	for want, in := range map[string]spec.RealizeInput{
-		"no image of box":  from("web.data", "box", "candy", spec.WireArtifactRef{}),
-		"a clone of other": from("web.data", "other", "volume", spec.WireArtifactRef{}),
-		"`source`":         {Identity: "web.data", Body: spec.Opaque{"pull": []any{map[string]any{"source": "/tmp"}}}},
-		"`command`":        {Identity: "web.data", Body: spec.Opaque{"pull": []any{map[string]any{"command": "true", "guard": map[string]any{"unless": "false"}}}}},
-		"no list":          {Identity: "web.data", Body: spec.Opaque{"pull": "f"}},
-		"no map":           {Identity: "web.data", Body: spec.Opaque{"pull": []any{"f"}}},
+		"no image of box":   from("web.data", "box", "candy", spec.WireArtifactRef{}),
+		"a clone of itself": from("web.data", "web.data", "volume", spec.WireArtifactRef{}),
+		"`source`":          {Identity: "web.data", Body: spec.Opaque{"pull": []any{map[string]any{"source": "/tmp"}}}},
+		"`command`":         {Identity: "web.data", Body: spec.Opaque{"pull": []any{map[string]any{"command": "true", "guard": map[string]any{"unless": "false"}}}}},
+		"no list":           {Identity: "web.data", Body: spec.Opaque{"pull": "f"}},
+		"no map":            {Identity: "web.data", Body: spec.Opaque{"pull": []any{"f"}}},
 	} {
 		_, err := realize(ctx, in, nil)
 		refusal(t, err, "web", want)

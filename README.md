@@ -19,7 +19,7 @@ Only the `description` is required:
 |---|---|---|
 | `type` | what holds the data: `bind`, a directory; `volume`, a volume of the container engine; `encrypted`, an encrypted directory | `bind` |
 | `host` | the directory on the host | for a `bind`, `$CHARLY_DATA_HOME/volume/<name>` |
-| `from` | what the volume starts as: a box, for what it has at the mount point of the volume's name, or a source, for all of it | the volume starts empty |
+| `from` | what the volume starts as: a box, for what it has at the mount point of the volume's name, or a source or another volume, for all of it | the volume starts empty |
 | `pull` | a list of what to add: a download (`url`), a `source`, or a `command` that a tool of the box runs (of the three, only `url` works yet, see below); a file that is there stays as it is | nothing is added |
 | `external` | `true` for a volume that charly mounts, but never creates, fills or removes | `false` |
 | `lease` | `exclusive`: only one deployment may write the volume, whatever the mount points of the boxes say; `shared` changes nothing | the boxes decide |
@@ -33,7 +33,11 @@ its volume starts as what the box has there.
 For a pod that runs inside another deployment, `from` and `pull` work the same way: the files are fetched on your
 machine and then sent into that deployment, which needs a POSIX shell and `mktemp` for it.
 
-Not possible yet, and an error: a `from` that names another volume, and a `source` or `command` row of `pull`.
+A `from` that names another volume copies that one as it is at that moment, once. The other volume has to exist
+already, or the deploy is an error: deploy something that mounts it first. The volume copied from cannot be one of a pod
+that runs inside another deployment; the copy may be.
+
+Not possible yet, and an error: a `source` or `command` row of `pull`.
 
 **One volume has one writer.** A mount writes, unless it or the mount point of the box says `writable: false`. A second
 deployment that writes the same volume is an error. Three ways to put it right:
