@@ -7,6 +7,7 @@ The kind `volume`: a named volume with its own lifecycle, which pods and virtual
 - `kind:volume` — one node for one volume. A deployment, which is a `pod` or a `vm`, mounts it by its name in `mount:`.
   A volume at the top of `charly.yml` stays when the deployments that mount it are removed. A volume that is written
   inside a deployment is removed with that deployment.
+- `subcommand:volume` — the command `charly volume remove`, described below.
 - `driver:volume` — makes the storage of a volume when it is realized, and answers its place: for `bind` the directory
   `host`, for `volume` the engine volume `charly-<name>`, for `encrypted` the directory `files` within the plaintext
   mounted at `$CHARLY_RUNTIME_DIR/volume/<name>`. An `external` volume is never made, filled or removed. `volume` calls
@@ -48,6 +49,12 @@ deployment that writes the same volume is an error. Three ways to put it right:
   writers: `mount: {data: {path: /data, lease: shared}}`. A mount point without `lease` is `exclusive`.
 
 Two more errors: two volumes with the same `host`, and `lease: shared` on a volume whose mount point is `exclusive`.
+
+**Removing a volume's storage.** `charly volume remove <name>` removes what holds the files of a volume written at the top
+of this machine's own `charly.yml`: its directory, its engine volume, or its encrypted files (their key stays in the
+`secret` store). It refuses while a deployment in that file mounts the name, and for an `external` volume. The entry of
+the volume stays in the file. The next deployment that mounts it makes a new volume, and fills it from `from` and `pull`
+again. A volume written inside a deployment goes with that deployment, not with this command.
 
 ## Use it
 
