@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"os"
 
 	"github.com/opencharly/sdk"
 	"github.com/opencharly/sdk/deploykit"
@@ -31,18 +32,16 @@ func rows(body spec.Opaque) ([]spec.Pull, error) {
 
 // fillable refuses a volume whose filling this driver does not serve, before anything is made: a volume that
 // stayed empty without a word would look filled. An external volume is never filled (D-VOL-5).
-func (v volume) fillable(inside bool) error {
+func (v volume) fillable(in spec.RealizeInput) error {
 	switch {
 	case v.external:
 		return nil
-	case v.from:
-		return errors.New("`from` is not served")
-	case len(v.pull) == 0:
+	case v.from == "" && len(v.pull) == 0:
 		return nil
-	case v.backing == "volume":
-		return errors.New("`pull` does not fill a volume of the engine")
-	case inside:
-		return errors.New("`pull` does not fill a volume inside a deployment")
+	case v.from == string(v.id):
+		return errors.New("it is a clone of itself")
+	case v.from != "" && in.Reference[v.from].Kind != "volume" && in.Artifact.Digest == "":
+		return fmt.Errorf("core gave no image of %s", v.from)
 	}
 	for _, row := range v.pull {
 		_, arm, err := deploykit.DecodePull(row)
@@ -56,9 +55,9 @@ func (v volume) fillable(inside bool) error {
 	return nil
 }
 
-// fill puts what `pull` lists into the volume, whose files are in a directory of this host, and replaces none
-// of them (D-PULL-1, D-VOL-4).
-func fill(ctx context.Context, v volume, dir spec.Directory) error {
+// fill puts what `pull` lists into the volume, whose files are in the directory dir of the site at, and
+// replaces none of them (D-PULL-1, D-VOL-4).
+func fill(ctx context.Context, v volume, at site, dir spec.Directory) (err error) {
 	if v.external || len(v.pull) == 0 {
 		return nil
 	}
@@ -80,6 +79,15 @@ func fill(ctx context.Context, v volume, dir spec.Directory) error {
 			return err
 		}
 	}
+	if far, ok := at.(inside); ok { // the rows write on this host, and the store sends what they write
+		stage, err := v.staging(ctx)
+		if err != nil {
+			return err
+		}
+		env.VolumeRoot, env.Store = stage, sent{at: far, staging: stage, dir: string(dir)}
+		// A failed row leaves nothing behind: the core's cache keeps what was downloaded.
+		defer func() { err = errors.Join(err, os.RemoveAll(stage)) }()
+	}
 	run, err := deploykit.RunVolumePull(ctx, deploykit.VolumePullRequest{VolumeName: v.foreign(), Entries: v.pull, Env: env})
 	if err == nil {
 		err = run.Wait(ctx)
@@ -100,6 +108,6 @@ func secret(ctx context.Context, name spec.Name) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	raw, err := base64.StdEncoding.DecodeString(string(got.Secret))
+	raw, err := base64.StdEncoding.DecodeString(string(*got.Secret))
 	return string(raw), err
 }

@@ -2,9 +2,11 @@ package volume
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net"
 	"os"
 	"os/exec"
@@ -34,6 +36,10 @@ type core struct {
 	container []string
 	// between runs before a secret is stored: what another call does, or the error the store has.
 	between func(name string) error
+	// nodes are what `project` answers, and call the context of the test, in which a transition reaches the driver.
+	nodes map[string]spec.Resolved
+	call  context.Context
+	moved []string
 }
 
 func (c *core) Get(_ context.Context, in *pb.GetInput) (*pb.GetOutput, error) {
@@ -49,9 +55,17 @@ func (c *core) Get(_ context.Context, in *pb.GetInput) (*pb.GetOutput, error) {
 		raw, err := json.Marshal(spec.StoreValueWire{HostPath: spec.Directory(dir)})
 		return &pb.GetOutput{Get: raw}, err
 	}
+	if key.LocalDocument != nil {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		return &pb.GetOutput{Get: c.entry["local_document"]}, nil
+	}
 	name, store := string(key.Secret), "secret"
 	if key.State != nil {
 		name, store = string(key.State.Identity+"/")+string(key.State.Name), "state"
+	}
+	if key.Artifact != "" {
+		name, store = string(key.Artifact), "artifact"
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -70,6 +84,7 @@ func (c *core) Put(_ context.Context, in *pb.PutInput) (*pb.PutOutput, error) {
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	var kept json.RawMessage
 	if v, ok := put["secret"]; ok {
 		var name string
 		if err := json.Unmarshal(put["key"], &name); err != nil {
@@ -84,14 +99,17 @@ func (c *core) Put(_ context.Context, in *pb.PutInput) (*pb.PutOutput, error) {
 			return nil, callerror.Errorf("conflict", "the secret %s has a value", name)
 		}
 		c.entry["secret "+name] = v
+		kept = v
 	} else {
 		var key spec.StateKey
 		if err := json.Unmarshal(put["key"], &key); err != nil {
 			return nil, err
 		}
 		c.entry["state "+string(key.Identity)+"/"+string(key.Name)] = put["state"]
+		kept = put["state"]
 	}
-	return &pb.PutOutput{Put: []byte(`{}`)}, nil
+	answer, err := json.Marshal(spec.PutOutput{Digest: spec.Digest(fmt.Sprintf("sha256:%x", sha256.Sum256(kept)))})
+	return &pb.PutOutput{Put: answer}, err
 }
 
 func (c *core) Exec(stream pb.Charly_ExecServer) error {
@@ -175,6 +193,11 @@ func begin(t *testing.T) (context.Context, *core, string) {
 	root := t.TempDir()
 	t.Setenv("CHARLY_DATA_HOME", filepath.Join(root, "data dir")) // a space, so a word that is not quoted shows
 	t.Setenv("CHARLY_RUNTIME_DIR", filepath.Join(root, "run dir"))
+	if os.Getenv("XDG_RUNTIME_DIR") == "" { // a CI job has none, and core answers no empty path
+		run := filepath.Join(root, "user run")
+		must(t, os.Mkdir(run, 0o700))
+		t.Setenv("XDG_RUNTIME_DIR", run)
+	}
 	c := &core{entry: map[string]json.RawMessage{}}
 	wire, server := bufconn.Listen(1<<20), grpc.NewServer()
 	pb.RegisterCharlyServer(server, c)
@@ -560,11 +583,23 @@ func TestAnEngineVolumeIsRemovedAtAbsent(t *testing.T) {
 	}
 }
 
+// podman gives the test an engine with a store of its own. In the one of the user who runs the test, a container
+// whose processes were killed makes podman 5 refuse every command, and the test would leave its volumes there.
 func podman(t *testing.T) {
 	t.Helper()
 	if _, err := exec.LookPath("podman"); err != nil {
 		t.Skip("podman is not on this machine")
 	}
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	for _, name := range []string{"XDG_DATA_HOME", "XDG_CONFIG_HOME"} {
+		t.Setenv(name, "")
+	}
+	t.Cleanup(func() { // ends the process that podman keeps for its user namespace
+		if out, err := exec.Command("podman", "system", "migrate").CombinedOutput(); err != nil {
+			t.Errorf("podman system migrate: %v: %s", err, out)
+		}
+	})
 }
 
 // TestAVolumeInsideADeployment: the driver works in the venue around the volume, with the roots of that one.

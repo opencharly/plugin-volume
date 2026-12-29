@@ -77,6 +77,12 @@ func (engine) open(ctx context.Context, at site, v volume, create bool) (spec.Vo
 	return spec.VolumePlace{EngineVolume: spec.Text(v.engineName())}, err
 }
 
+// files is the directory the engine keeps the volume in, where `from` and `pull` fill it.
+func (engine) files(ctx context.Context, at site, v volume) (spec.Directory, error) {
+	dir, err := word(at.run(ctx, nil, fail+`podman volume inspect --format '{{.Mountpoint}}' "$1" || fail`, v.engineName()))
+	return spec.Directory(dir), err
+}
+
 func (engine) close(context.Context, site, volume) error { return nil }
 
 // remove leaves the volume alone while a container has it: the engine then refuses with its own words.
@@ -172,7 +178,7 @@ func (v volume) key(ctx context.Context, create bool) ([]byte, error) {
 	raw := make([]byte, 32)
 	_, _ = rand.Read(raw) // it never fails
 	key := []byte(hex.EncodeToString(raw))
-	_, err = e.Put(ctx, spec.PutInputWire{Secret: spec.Base64(base64.StdEncoding.EncodeToString(key)), Key: v.secret()})
+	_, err = e.Put(ctx, spec.PutInputWire{Secret: new(spec.Base64(base64.StdEncoding.EncodeToString(key))), Key: v.secret()})
 	if answered(err, "conflict") { // another call stored one since (D-SEC-4)
 		return v.storedKey(ctx, e)
 	}
@@ -184,7 +190,7 @@ func (v volume) storedKey(ctx context.Context, e *sdk.Executor) ([]byte, error) 
 	if err != nil {
 		return nil, err
 	}
-	return base64.StdEncoding.DecodeString(string(got.Secret))
+	return base64.StdEncoding.DecodeString(string(*got.Secret))
 }
 
 func (s sealed) close(ctx context.Context, at site, v volume) error {

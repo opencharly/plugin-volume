@@ -6,7 +6,8 @@ The kind `volume`: a named volume with its own lifecycle, which pods and virtual
 
 - `kind:volume` — one node for one volume. A deployment, which is a `pod` or a `vm`, mounts it by its name in `mount:`.
   A volume at the top of `charly.yml` stays when the deployments that mount it are removed. A volume that is written
-  inside a deployment is removed with that deployment.
+  inside a deployment is removed with that deployment, its files too unless it is `external`.
+- `subcommand:volume` — the command `charly volume remove`, described below.
 - `driver:volume` — makes the storage of a volume when it is realized, and answers its place: for `bind` the directory
   `host`, for `volume` the engine volume `charly-<name>`, for `encrypted` the directory `files` within the plaintext
   mounted at `$CHARLY_RUNTIME_DIR/volume/<name>`. An `external` volume is never made, filled or removed. `volume` calls
@@ -19,11 +20,25 @@ Only the `description` is required:
 |---|---|---|
 | `type` | what holds the data: `bind`, a directory; `volume`, a volume of the container engine; `encrypted`, an encrypted directory | `bind` |
 | `host` | the directory on the host | for a `bind`, `$CHARLY_DATA_HOME/volume/<name>` |
-| `from` | a source, a box or another volume, whose content is copied into the volume when it is new | the volume starts empty |
-| `pull` | a list of what to add: a download (`url`), a `source`, or a `command` that a tool of the box runs; a file that is there stays as it is | nothing is added |
+| `from` | what the volume starts as: a box, for what it has at the mount point of the volume's name, or a source or another volume, for all of it | the volume starts empty |
+| `pull` | a list of what to add: a download (`url`), a `source`, or a `command` that a tool of the box runs (of the three, only `url` works yet, see below); a file that is there stays as it is | nothing is added |
 | `external` | `true` for a volume that charly mounts, but never creates, fills or removes | `false` |
 | `lease` | `exclusive`: only one deployment may write the volume, whatever the mount points of the boxes say; `shared` changes nothing | the boxes decide |
 | `config` | options for that `type` | none |
+
+**A volume starts once.** What `from` names is copied in when the volume is made, and a file that is there already stays.
+A later deploy copies nothing: a file you deleted stays deleted, and a new version of the box does not reach the volume.
+A pod needs no `from` for a mount point that its box declares: unless the mount says a `path` or the `name` of a volume,
+its volume starts as what the box has there.
+
+For a pod that runs inside another deployment, `from` and `pull` work the same way: the files are fetched on your
+machine and then sent into that deployment, which needs a POSIX shell and `mktemp` for it.
+
+A `from` that names another volume copies that one as it is at that moment, once. The other volume has to exist
+already, or the deploy is an error: deploy something that mounts it first. The volume copied from cannot be one of a pod
+that runs inside another deployment; the copy may be.
+
+Not possible yet, and an error: a `source` or `command` row of `pull`.
 
 **One volume has one writer.** A mount writes, unless it or the mount point of the box says `writable: false`. A second
 deployment that writes the same volume is an error. Three ways to put it right:
@@ -34,6 +49,12 @@ deployment that writes the same volume is an error. Three ways to put it right:
   writers: `mount: {data: {path: /data, lease: shared}}`. A mount point without `lease` is `exclusive`.
 
 Two more errors: two volumes with the same `host`, and `lease: shared` on a volume whose mount point is `exclusive`.
+
+**Removing a volume's storage.** `charly volume remove <name>` removes what holds the files of a volume: its
+directory, its engine volume, or its encrypted files (their key stays in the `secret` store). It refuses while a
+deployment in this machine's own `charly.yml` mounts that name, for an `external` volume, and for a volume written
+inside a deployment, whose files `charly deploy del` removes with that deployment. The volume's entry stays in its
+file. The next deployment that mounts it makes a new volume, and fills it from `from` and `pull` again.
 
 ## Use it
 
