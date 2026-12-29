@@ -31,6 +31,10 @@ type core struct {
 	mu        sync.Mutex
 	entry     map[string]json.RawMessage
 	container []string
+	// nodes are what `project` answers, and call the context of the test, in which a transition reaches the driver.
+	nodes map[string]spec.Resolved
+	call  context.Context
+	moved []string
 }
 
 func (c *core) Get(_ context.Context, in *pb.GetInput) (*pb.GetOutput, error) {
@@ -45,6 +49,11 @@ func (c *core) Get(_ context.Context, in *pb.GetInput) (*pb.GetOutput, error) {
 		}
 		raw, err := json.Marshal(spec.StoreValueWire{HostPath: spec.Directory(dir)})
 		return &pb.GetOutput{Get: raw}, err
+	}
+	if key.LocalDocument != nil {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		return &pb.GetOutput{Get: c.entry["local_document"]}, nil
 	}
 	name, store := string(key.Secret), "secret"
 	if key.State != nil {

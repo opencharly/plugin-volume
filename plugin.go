@@ -29,5 +29,11 @@ func NewServer() pb.CharlyServer {
 	drive := sdk.NewDriverRow("volume", sdk.DriverMethods{Realize: realize, Status: status, Transition: transition})
 	d := spec.DescribeOutput{Module: "github.com/opencharly/plugin-volume"}
 	d.Method.Kind, d.Method.Driver = kind.Method(), drive.Method()
+	d.Method.Subcommand = map[string][]spec.Word{"volume": {"run"}}
 	return server{sdk.NewMeta(d), kind, drive}
+}
+
+// Run answers the `run` row of the command `charly volume` (D-CLI-8).
+func (server) Run(stream pb.Charly_RunServer) error {
+	return sdk.ServeCommandTable(stream, "volume", command)
 }
