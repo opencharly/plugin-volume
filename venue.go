@@ -35,6 +35,9 @@ func (v volume) staging(ctx context.Context) (string, error) {
 
 // startAt is start for a volume of any site.
 func (v volume) startAt(ctx context.Context, in spec.RealizeInput, at site, dir string) error {
+	if in.Reference[v.from].Kind == "volume" {
+		return v.clone(ctx, at, dir)
+	}
 	far, ok := at.(inside)
 	if !ok {
 		return v.start(ctx, in, dir)

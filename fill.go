@@ -38,9 +38,9 @@ func (v volume) fillable(in spec.RealizeInput) error {
 		return nil
 	case v.from == "" && len(v.pull) == 0:
 		return nil
-	case v.from != "" && in.Reference[v.from].Kind == "volume":
-		return fmt.Errorf("it is a clone of %s, and no volume is cloned yet", v.from)
-	case v.from != "" && in.Artifact.Digest == "":
+	case v.from == string(v.id):
+		return errors.New("it is a clone of itself")
+	case v.from != "" && in.Reference[v.from].Kind != "volume" && in.Artifact.Digest == "":
 		return fmt.Errorf("core gave no image of %s", v.from)
 	}
 	for _, row := range v.pull {
