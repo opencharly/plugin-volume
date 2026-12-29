@@ -107,8 +107,14 @@ func realize(ctx context.Context, in spec.RealizeInput, _ sdk.Arm) (spec.Realize
 	if err != nil {
 		return out, err
 	}
+	dir := place.Directory
+	if v.backing == "volume" && !v.external && (v.from != "" || len(v.pull) > 0) {
+		if dir, err = (engine{}).files(ctx, at, v); err != nil {
+			return out, err
+		}
+	}
 	if v.from != "" && !v.external && !record.Started {
-		if err := v.start(ctx, in, string(place.Directory)); err != nil {
+		if err := v.start(ctx, in, string(dir)); err != nil {
 			return out, refused(v.id, err)
 		}
 		record.Started = true
@@ -116,7 +122,7 @@ func realize(ctx context.Context, in spec.RealizeInput, _ sdk.Arm) (spec.Realize
 			return out, err
 		}
 	}
-	if err := fill(ctx, v, place.Directory); err != nil {
+	if err := fill(ctx, v, dir); err != nil {
 		return out, err
 	}
 	out.Volume = &place

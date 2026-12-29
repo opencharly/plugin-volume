@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -183,5 +184,24 @@ func TestAVolumeThatCannotStartIsRefused(t *testing.T) {
 	refusal(t, err, "web.db", "no artifact")
 	if text, err := os.ReadFile(filepath.Join(away, "mine")); string(text) != "mine" {
 		t.Errorf("a file of the machine is %q, %v", text, err)
+	}
+}
+
+// TestAVolumeOfTheEngineStartsAsTheContentOfItsBox: `from` fills the volume the engine keeps.
+func TestAVolumeOfTheEngineStartsAsTheContentOfItsBox(t *testing.T) {
+	podman(t)
+	ctx, c, _ := begin(t)
+	const name = "charly-web--db"
+	t.Cleanup(func() { _ = exec.Command("podman", "volume", "rm", "-f", name).Run() })
+	of := stored(t, c, labels, layerOf(t, entry{"srv/", ""}, entry{"srv/db/", ""}, entry{"srv/db/a", "one"}))
+	in := from("web.db", "box", "candy", of)
+	in.Body["type"] = "volume"
+	if _, err := realize(ctx, in, nil); err != nil {
+		t.Fatal(err)
+	}
+	out, err := exec.Command("podman", "volume", "inspect", "--format", "{{.Mountpoint}}", name).Output()
+	must(t, err)
+	if b, err := os.ReadFile(filepath.Join(strings.TrimSpace(string(out)), "a")); string(b) != "one" {
+		t.Errorf("the volume holds %q, %v", b, err)
 	}
 }

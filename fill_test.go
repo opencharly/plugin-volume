@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/opencharly/spec/spec"
@@ -69,7 +70,6 @@ func TestAVolumeThatIsNotFilledIsRefused(t *testing.T) {
 	for want, in := range map[string]spec.RealizeInput{
 		"no image of box":     from("web.data", "box", "candy", spec.WireArtifactRef{}),
 		"a clone of other":    from("web.data", "other", "volume", spec.WireArtifactRef{}),
-		"engine":              {Identity: "web.data", Body: spec.Opaque{"type": "volume", "pull": pull}},
 		"inside a deployment": {Identity: "web.app.data", Body: spec.Opaque{"pull": pull}, Parent: spec.VenueOutput{"a": "b"}},
 		"`source`":            {Identity: "web.data", Body: spec.Opaque{"pull": []any{map[string]any{"source": "/tmp"}}}},
 		"`command`":           {Identity: "web.data", Body: spec.Opaque{"pull": []any{map[string]any{"command": "true", "guard": map[string]any{"unless": "false"}}}}},
@@ -114,5 +114,22 @@ func TestAnEncryptedVolumeIsFilled(t *testing.T) {
 	}
 	if out, _ := exec.Command("grep", "-rl", "top secret text", filepath.Join(root, "data dir/volume/shop--db")).Output(); len(out) != 0 {
 		t.Errorf("the text is readable in %s", out)
+	}
+}
+
+// TestAVolumeOfTheEngineIsFilled: the files go into the volume the engine keeps.
+func TestAVolumeOfTheEngineIsFilled(t *testing.T) {
+	podman(t)
+	ctx, at := filled(t), files(t)
+	const name = "charly-zz-fill--data"
+	t.Cleanup(func() { _ = exec.Command("podman", "volume", "rm", "-f", name).Run() })
+	body := spec.Opaque{"type": "volume", "pull": []any{map[string]any{"url": at.URL + "/model.bin", "secret": "token"}}}
+	if p := placed(t, ctx, "zz-fill.data", body, nil); p.EngineVolume != name || p.Directory != "" {
+		t.Fatalf("the place is %+v", p)
+	}
+	out, err := exec.Command("podman", "volume", "inspect", "--format", "{{.Mountpoint}}", name).Output()
+	must(t, err)
+	if b, err := os.ReadFile(filepath.Join(strings.TrimSpace(string(out)), "model.bin")); string(b) != "weights" {
+		t.Errorf("the volume holds %q, %v", b, err)
 	}
 }

@@ -37,8 +37,6 @@ func (v volume) fillable(in spec.RealizeInput) error {
 		return nil
 	case v.from == "" && len(v.pull) == 0:
 		return nil
-	case v.backing == "volume":
-		return errors.New("a volume of the engine is not filled yet")
 	case in.Parent != nil:
 		return errors.New("a volume inside a deployment is not filled yet")
 	case v.from != "" && in.Reference[v.from].Kind == "volume":

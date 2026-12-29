@@ -77,6 +77,12 @@ func (engine) open(ctx context.Context, at site, v volume, create bool) (spec.Vo
 	return spec.VolumePlace{EngineVolume: spec.Text(v.engineName())}, err
 }
 
+// files is the directory the engine keeps the volume in, where `from` and `pull` fill it.
+func (engine) files(ctx context.Context, at site, v volume) (spec.Directory, error) {
+	dir, err := word(at.run(ctx, nil, fail+`podman volume inspect --format '{{.Mountpoint}}' "$1" || fail`, v.engineName()))
+	return spec.Directory(dir), err
+}
+
 func (engine) close(context.Context, site, volume) error { return nil }
 
 // remove leaves the volume alone while a container has it: the engine then refuses with its own words.

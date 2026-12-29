@@ -20,7 +20,7 @@ Only the `description` is required:
 | `type` | what holds the data: `bind`, a directory; `volume`, a volume of the container engine; `encrypted`, an encrypted directory | `bind` |
 | `host` | the directory on the host | for a `bind`, `$CHARLY_DATA_HOME/volume/<name>` |
 | `from` | what the volume starts as: a box, for what it has at the mount point of the volume's name, or a source, for all of it | the volume starts empty |
-| `pull` | a list of what to add: a download (`url`), a `source`, or a `command` that a tool of the box runs; a file that is there stays as it is | nothing is added |
+| `pull` | a list of what to add: a download (`url`), a `source`, or a `command` that a tool of the box runs (of the three, only `url` works yet, see below); a file that is there stays as it is | nothing is added |
 | `external` | `true` for a volume that charly mounts, but never creates, fills or removes | `false` |
 | `lease` | `exclusive`: only one deployment may write the volume, whatever the mount points of the boxes say; `shared` changes nothing | the boxes decide |
 | `config` | options for that `type` | none |
@@ -30,8 +30,8 @@ A later deploy copies nothing: a file you deleted stays deleted, and a new versi
 A pod needs no `from` for a mount point that its box declares: unless the mount says a `path` or the `name` of a volume,
 its volume starts as what the box has there.
 
-Not possible yet, and an error: a `from` that names another volume, and a `from` or `pull` for a volume of the type
-`volume`, or for the volume of a pod that runs inside another deployment.
+Not possible yet, and an error: a `from` that names another volume, a `source` or `command` row of `pull`, and a `from`
+or `pull` for the volume of a pod that runs inside another deployment.
 
 **One volume has one writer.** A mount writes, unless it or the mount point of the box says `writable: false`. A second
 deployment that writes the same volume is an error. Three ways to put it right:
