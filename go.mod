@@ -4,8 +4,8 @@ go 1.27.5
 
 require (
 	github.com/containerd/containerd/v2 v2.4.1
-	github.com/opencharly/sdk v0.2026363.2322
-	github.com/opencharly/spec v0.2026364.140
+	github.com/opencharly/sdk v0.2026365.814
+	github.com/opencharly/spec v0.2026365.209
 	github.com/opencontainers/go-digest v1.0.1-0.20261015205711-63db54280247
 	github.com/opencontainers/image-spec v1.1.1
 	go.yaml.in/yaml/v4 v4.0.0
@@ -14,7 +14,7 @@ require (
 
 require (
 	cuelabs.dev/go/oci/ociregistry v0.0.0-20261026160121-545c0455168d // indirect
-	cuelang.org/go v0.18.0 // indirect
+	cuelang.org/go v0.18.1 // indirect
 	github.com/Microsoft/go-winio v0.6.3-0.20251027160822-ad3df93bed29 // indirect
 	github.com/Microsoft/hcsshim v0.15.0-rc.4 // indirect
 	github.com/alecthomas/kong v1.17.0 // indirect
